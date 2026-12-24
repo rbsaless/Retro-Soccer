@@ -128,7 +128,11 @@ function registerGoal(scoringTeam, side) {
 function assignBallOwner(player) {
     ball.owner = player;
     globalPossession = player.teamId;
-    // Jogadores com DRI mais alto seguram a bola com mais confiança antes de decidir a jogada.
+    // Jogadores com DRI mais alto seguram a bola com mais confiança antes de
+    // decidir a jogada. O tempo é generoso de propósito: é ele que dá ao
+    // time a chance de subir junto e oferecer opção de passe. (Antes eram
+    // ~0,5s e o portador era forçado a se livrar da bola quase ao recebê-la.)
     const dri = (player.attrs && player.attrs.DRI) || 55;
-    player.dribbleTimer = Math.round(14 + (dri / 99) * 34 + Math.random() * 8);
+    player.dribbleTimer = Math.round(45 + (dri / 99) * 75 + Math.random() * 25);
+    player.decisionCooldown = 16; // primeiro toque e leitura da jogada
 }

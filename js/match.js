@@ -412,7 +412,7 @@ function handleTeamChosen(id) {
             speedControls.style.display = 'none';
         }
         setupMatch();
-        requestAnimationFrame(gameLoop);
+        startGameLoop();
     }
 }
 
@@ -589,7 +589,7 @@ function resumeGame() {
     matchState = matchStateBeforePause;
     matchStateBeforePause = null;
     if (pauseOverlayEl) pauseOverlayEl.style.display = 'none';
-    requestAnimationFrame(gameLoop);
+    startGameLoop();
 }
 
 if (pauseBtnEl) pauseBtnEl.addEventListener('click', pauseGame);
@@ -863,11 +863,22 @@ function setupMatch() {
     // Antes de rolar a bola, faz o sorteio de cara ou coroa (define lado do campo e quem começa com a bola)
     showCoinToss(() => {
         finishMatchSetup();
-        requestAnimationFrame(gameLoop);
+        startGameLoop();
     });
 }
 
 function finishMatchSetup() {
+    // Partida nova começa do zero: sem isto, amistoso herdava placar,
+    // estatísticas, tempo e cartões da partida anterior (só o fluxo de
+    // torneio resetava).
+    scoreMyTeam = 0; scoreOppTeam = 0;
+    stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0 };
+    currentHalf = 1;
+    matchTimer = HALF_DURATION;
+    teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
+    isGoalScored = false;
+    globalPossession = 0;
+    resetReferee();
     if (!pitchTexture) buildPitchTexture();
     if (crowdFans.length === 0) generateCrowd();
     allPlayers = []; activePlayer = null; ball.owner = null;
@@ -1051,8 +1062,21 @@ function handleIntroAnimation() {
 // ======================================================
 // GAME LOOP
 // ======================================================
+let gameLoopRunning = false;
+function startGameLoop() {
+    // Vários fluxos pedem o loop (escolha de time, cara-ou-coroa, retomar da
+    // pausa, torneio). Sem esta trava, cada pedido criava um loop paralelo e
+    // o jogo rodava 2x, 3x... mais rápido a cada partida.
+    if (gameLoopRunning) return;
+    gameLoopRunning = true;
+    requestAnimationFrame(gameLoop);
+}
+
 function gameLoop() {
-    if (matchState === 'MENU' || matchState === 'MODE_SEL' || matchState === 'TEAM_SEL' || matchState === 'PAUSED') return;
+    if (matchState === 'MENU' || matchState === 'MODE_SEL' || matchState === 'TEAM_SEL' || matchState === 'PAUSED') {
+        gameLoopRunning = false;
+        return;
+    }
 
     const steps = (gameMode === 'CVC') ? gameSpeed : 1;
     for (let i = 0; i < steps; i++) step();

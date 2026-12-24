@@ -326,7 +326,7 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
         speedControlsEl.style.display = 'none';
     }
     setupMatch();
-    requestAnimationFrame(gameLoop);
+    startGameLoop();
 }
 
 function watchFixture(f) {
