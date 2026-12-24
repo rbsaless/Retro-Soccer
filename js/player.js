@@ -90,9 +90,9 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 // Mira no canto (±75) com erro angular: CHU baixo e chute de
                 // longe erram o alvo, inclusive pra fora. Antes a mira era o
                 // meio do gol com espalhamento máximo de 45, nunca pra fora.
-                const cornerY = FIELD_MID_Y + (Math.random() < 0.5 ? -75 : 75);
+                const cornerY = FIELD_MID_Y + (Math.random() < 0.5 ? -82 : 82);
                 const ang = Math.atan2(cornerY - player.y, enemyGoalX - player.x);
-                const err = (100 - chu) * 0.0015 + distToGoal * 0.00012;
+                const err = (100 - chu) * 0.003 + distToGoal * 0.00024;
                 const finalAng = ang + (Math.random() * 2 - 1) * err;
                 return { tx: player.x + Math.cos(finalAng) * distToGoal, ty: player.y + Math.sin(finalAng) * distToGoal, power: 12 + chu * 0.045, loft: 4 };
             }
@@ -267,7 +267,7 @@ class Player {
         let isSprinting = false;
         const distToBall = Math.hypot(ball.x - this.x, ball.y - this.y);
 
-        const captureRadius = ball.intendedReceiver === this ? 32 : 21;
+        const captureRadius = ball.intendedReceiver === this ? 32 : (this.role === 'GK' ? 28 : 21);
         if (!ball.owner && ball.z < 26 && distToBall < captureRadius && this.kickCooldown <= 0) {
             assignBallOwner(this);
         }
@@ -311,7 +311,8 @@ class Player {
                 if (diff > Math.PI) diff -= Math.PI * 2;
                 else if (diff < -Math.PI) diff += Math.PI * 2;
 
-                const maxTurnRate = isSprinting ? 0.11 : 0.16; // radianos por frame — menor = curva mais suave/lenta
+                const withBall = ball.owner === this;
+                const maxTurnRate = isSprinting ? (withBall ? 0.04 : 0.05) : (withBall ? 0.055 : 0.07); // curva em arco, não ângulo seco
                 const turnStep = clamp(diff, -maxTurnRate, maxTurnRate);
                 const newAngle = curAngle + turnStep;
 
@@ -370,22 +371,25 @@ class Player {
             const carrier = (carrierRef && carrierRef.teamId === this.teamId && carrierRef !== this) ? carrierRef : null;
 
             if (this.role === 'GK') {
+                this.gkDefending = false;
                 targetX = goalX + (18 * this.attackDir);
-                targetY = clamp(ball.y, FIELD_MID_Y - 85, FIELD_MID_Y + 85);
+                targetY = clamp(FIELD_MID_Y + (ball.y - FIELD_MID_Y) * 0.5, FIELD_MID_Y - 85, FIELD_MID_Y + 85);
                 // Bola vindo em direção ao gol: prevê onde ela cruza a linha
                 // e vai pra lá, com velocidade conforme o GOL. Antes ficava
                 // preso a ±55 num gol de ±104, sem chance nos cantos.
                 if (!ball.owner && ball.vx * this.attackDir < -2) {
+                    this.gkIncomingFrames = (this.gkIncomingFrames || 0) + 1;
                     const tCross = (goalX - ball.x) / ball.vx;
-                    if (tCross > 0 && tCross < 90) {
+                    if (tCross > 0 && tCross < 90 && this.gkIncomingFrames > 3) {
                         const predY = ball.y + ball.vy * tCross;
                         if (Math.abs(predY - FIELD_MID_Y) < 140) {
                             const golAttr = (this.attrs && this.attrs.GOL) || 60;
+                            this.gkDefending = true;
                             targetY = clamp(predY, FIELD_MID_Y - 85, FIELD_MID_Y + 85);
-                            moveSpeed *= 1.5 * (0.75 + golAttr / 220);
+                            moveSpeed = (this.stats.speed / 100) * 2.8 * 1.5 * (0.8 + golAttr * 0.0028);
                         }
                     }
-                }
+                } else this.gkIncomingFrames = 0;
                 const isNearestOwnTeam = (this === closestToBall[this.teamId]);
                 if (Math.abs(ball.x - goalX) < 150 && (isNearestOwnTeam || this.isActive)) {
                     // Goleiros com GOL mais alto reagem mais rápido pra defender o chute.
@@ -502,7 +506,7 @@ class Player {
                 // na jogada; perto, desacelera pra não ficar tremendo no lugar.
                 // (Antes era sempre 0.88x: companheiro mais lento que o
                 // portador nunca alcançava o ataque.)
-                const pace = dist > 200 ? 1.22 : (dist > 70 ? 1.05 : 0.62);
+                const pace = this.gkDefending ? 1 : (dist > 200 ? 1.22 : (dist > 70 ? 1.05 : 0.62));
                 targetVx = (dirX / dist) * (moveSpeed * pace); targetVy = (dirY / dist) * (moveSpeed * pace);
                 this.facingX = dirX / dist; this.facingY = dirY / dist;
             }
@@ -523,7 +527,7 @@ class Player {
 
         if (this.kickCooldown > 0) this.kickCooldown--;
 
-        const lf = humanControlled ? 0.28 : 0.18;
+        const lf = humanControlled ? 0.16 : (this.gkDefending ? 0.35 : 0.18);
         this.vx = lerp(this.vx, targetVx, lf); this.vy = lerp(this.vy, targetVy, lf);
 
         this.moving = Math.hypot(this.vx, this.vy) > 0.3;
@@ -620,13 +624,30 @@ class Player {
             if (this.teamId === 1) stats.shots1++; else stats.shots2++;
             return;
         } else if (actionType === 'pass') {
-            let best = null, minDist = Infinity;
+            // Alvo do passe: direção das setas (ou facing) + avanço + linha
+            // livre. Goleiro só entra se apontar direto pra ele.
+            let aimX = this.facingX, aimY = this.facingY;
+            const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+            const ky = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+            if (kx !== 0 || ky !== 0) { const kl = Math.hypot(kx, ky); aimX = kx / kl; aimY = ky / kl; }
+            let best = null, bestScore = -Infinity;
             allPlayers.forEach(p => {
                 if (p.teamId === this.teamId && p !== this) {
                     const dx = p.x - this.x, dy = p.y - this.y, len = Math.hypot(dx, dy);
-                    if (len > 0) {
-                        const dot = (dx / len) * this.facingX + (dy / len) * this.facingY;
-                        if (dot > 0.35 && len < minDist) { minDist = len; best = p; }
+                    if (len > 0 && len < 560) {
+                        const dot = (dx / len) * aimX + (dy / len) * aimY;
+                        if (p.role === 'GK' && dot <= 0.85) return;
+                        if (dot <= 0.2) return;
+                        let laneClearance = Infinity;
+                        const segLen2 = dx * dx + dy * dy || 1;
+                        allPlayers.forEach(o => {
+                            if (o.teamId === this.teamId) return;
+                            const t = clamp(((o.x - this.x) * dx + (o.y - this.y) * dy) / segLen2, 0, 1);
+                            laneClearance = Math.min(laneClearance, Math.hypot(o.x - (this.x + dx * t), o.y - (this.y + dy * t)));
+                        });
+                        const advance = dx * this.attackDir;
+                        const score = dot * 200 + advance * 0.5 + Math.min(160, laneClearance) * 0.8 - len * 0.3;
+                        if (score > bestScore) { bestScore = score; best = p; }
                     }
                 }
             });
