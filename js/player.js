@@ -492,6 +492,15 @@ class Player {
                 moveSpeed *= 1.05;
             }
 
+            if (ball.gkHands && ball.owner && ball.owner.teamId !== this.teamId && this.role !== 'GK') {
+                const gkGoalX = (ball.owner.teamId === teamDefendingLeft) ? FIELD_LEFT : FIELD_RIGHT;
+                const boxEdgeX = gkGoalX + ball.owner.attackDir * PENALTY_BOX_DEPTH;
+                const insideX = ball.owner.attackDir === 1 ? targetX < boxEdgeX : targetX > boxEdgeX;
+                if (insideX && Math.abs(targetY - FIELD_MID_Y) < PENALTY_BOX_HALF_H) {
+                    targetX = boxEdgeX + ball.owner.attackDir * 30;
+                }
+            }
+
             let sepX = 0, sepY = 0;
             allPlayers.forEach(o => {
                 if (o !== this && o.teamId === this.teamId) {
@@ -511,7 +520,9 @@ class Player {
                 this.facingX = dirX / dist; this.facingY = dirY / dist;
             }
             if (this.decisionCooldown > 0) this.decisionCooldown--;
-            if (ball.owner === this && this.kickCooldown <= 0 && this.decisionCooldown <= 0) {
+            if (ball.owner === this && ball.gkHands && this.kickCooldown <= 0 && this.decisionCooldown <= 0) {
+                this.tryToKickBall('ai');
+            } else if (ball.owner === this && this.kickCooldown <= 0 && this.decisionCooldown <= 0) {
                 // Utility AI: "segurar", "chutar" e "passar" competem entre si por uma
                 // nota calculada com o contexto da jogada (ver evaluateAttackOptions),
                 // em vez de um if/else fixo decidindo sempre na mesma ordem.
@@ -534,6 +545,14 @@ class Player {
         if (this.moving) this.animPhase += 0.35 * (isSprinting ? 1.6 : 1);
 
         this.x += this.vx; this.y += this.vy;
+        if (ball.gkHands && ball.owner && ball.owner.teamId !== this.teamId && this.role !== 'GK') {
+            const gkGoalX = (ball.owner.teamId === teamDefendingLeft) ? FIELD_LEFT : FIELD_RIGHT;
+            const boxEdgeX = gkGoalX + ball.owner.attackDir * PENALTY_BOX_DEPTH;
+            const insideX = ball.owner.attackDir === 1 ? this.x < boxEdgeX : this.x > boxEdgeX;
+            if (insideX && Math.abs(this.y - FIELD_MID_Y) < PENALTY_BOX_HALF_H) {
+                this.x += ball.owner.attackDir * 6;
+            }
+        }
         this.x = clamp(this.x, FIELD_LEFT + 2, FIELD_RIGHT - 2);
         this.y = clamp(this.y, FIELD_TOP + 4, FIELD_BOTTOM - 4);
         
@@ -620,7 +639,7 @@ class Player {
 
             ball.vx = Math.cos(shotAngle) * power; ball.vy = Math.sin(shotAngle) * power; ball.vz = loft;
             ball.isSupercharged = charged;
-            ball.owner = null; ball.intendedReceiver = null; this.kickCooldown = 20; globalPossession = this.teamId;
+            ball.owner = null; ball.intendedReceiver = null; ball.gkHands = false; this.kickCooldown = 20; globalPossession = this.teamId;
             if (this.teamId === 1) stats.shots1++; else stats.shots2++;
             return;
         } else if (actionType === 'pass') {
@@ -693,7 +712,7 @@ class Player {
 
         const dx = tx - this.x, dy = ty - this.y, len = Math.hypot(dx, dy) || 1;
         ball.vx = (dx / len) * power; ball.vy = (dy / len) * power; ball.vz = loft;
-        ball.isSupercharged = false; ball.owner = null; this.kickCooldown = 18; globalPossession = this.teamId;
+        ball.isSupercharged = false; ball.owner = null; ball.gkHands = false; this.kickCooldown = 18; globalPossession = this.teamId;
         if (actionType === 'launch') ball.intendedReceiver = null;
         // Finalização conta quando a bola é chutada em direção ao gol
         // adversário de perto o bastante, venha de chute, passe ou chutão.

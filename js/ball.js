@@ -8,6 +8,7 @@ const ball = {
     isSupercharged: false, trail: [], rotation: 0,
     owner: null,
     intendedReceiver: null,
+    gkHands: false,
 
     update() {
         if (isGoalScored) return;
@@ -127,6 +128,10 @@ function registerGoal(scoringTeam, side) {
 }
 
 function assignBallOwner(player) {
+    // Goleiro que pega chute/bola solta fica com ela NAS MÃOS; se recebeu
+    // passe de companheiro, é posse no pé. Com a bola nas mãos, adversário
+    // não pode ficar dentro da grande área (regra em player.js).
+    ball.gkHands = player.role === 'GK' && ball.intendedReceiver !== player;
     ball.owner = player;
     ball.intendedReceiver = null;
     globalPossession = player.teamId;
@@ -136,5 +141,5 @@ function assignBallOwner(player) {
     // ~0,5s e o portador era forçado a se livrar da bola quase ao recebê-la.)
     const dri = (player.attrs && player.attrs.DRI) || 55;
     player.dribbleTimer = Math.round(45 + (dri / 99) * 75 + Math.random() * 25);
-    player.decisionCooldown = 16; // primeiro toque e leitura da jogada
+    player.decisionCooldown = ball.gkHands ? 50 : 16; // mãos: tempo de olhar e distribuir
 }
