@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retro Soccer — World Edition Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game-container">
+
+    <!-- Menu Principal -->
+    <div id="main-menu" class="overlay" style="display: none;">
+        <div class="stadium-glow"></div>
+        <h1 class="menu-title">RETRO SOCCER<br><span class="subtitle">WORLD EDITION PRO</span></h1>
+        <div class="menu-buttons">
+            <button id="btn-start" class="menu-btn">INICIAR JOGO</button>
+            <button id="btn-championships" class="menu-btn">CAMPEONATOS</button>
+            <button id="btn-about" class="menu-btn menu-btn-alt">SOBRE O JOGO</button>
+        </div>
+        <div class="menu-footer">SETAS mover · S passe · D chute (segure p/ força) · E correr</div>
+    </div>
+
+    <!-- Seleção de Modo -->
+    <div id="mode-selection" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 22px;">ESCOLHA O MODO</h2>
+        <div class="menu-buttons">
+            <button id="btn-mode-pvc" class="menu-btn">1 JOGADOR <span style="opacity:.7">(VS CPU)</span></button>
+            <button id="btn-mode-cvc" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(ASSISTIR)</span></button>
+            <button id="btn-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Seleção de Dificuldade -->
+    <div id="difficulty-selection" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 26px;">DIFICULDADE</h2>
+        <div class="menu-buttons">
+            <button class="menu-btn diff-btn" data-diff="FACIL" style="color: #2ecc71;">FÁCIL</button>
+            <button class="menu-btn diff-btn" data-diff="MEDIO" style="color: #f1c40f;">MÉDIO</button>
+            <button class="menu-btn diff-btn" data-diff="DIFICIL" style="color: #e67e22;">DIFÍCIL</button>
+            <button class="menu-btn diff-btn" data-diff="SUPER" style="color: #e74c3c;">SUPERDIFÍCIL</button>
+            <button id="btn-diff-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Seleção de Times -->
+    <div id="team-selection" class="overlay" style="display: none;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" id="selection-title" style="font-size: 22px; margin-bottom: 16px;">ESCOLHA SEU TIME</h2>
+
+        <div class="league-switch" id="league-switch">
+            <button class="league-arrow" id="league-prev" aria-label="Liga anterior">&#9664;</button>
+            <span class="league-name" id="league-name">SELEÇÕES (COPA)</span>
+            <button class="league-arrow" id="league-next" aria-label="Próxima liga">&#9654;</button>
+        </div>
+
+        <div class="team-card-wrap">
+            <button class="team-side-arrow" id="team-prev" aria-label="Time anterior">&#9664;</button>
+
+            <div class="team-card" id="team-card">
+                <div class="team-card-header">
+                    <span class="team-card-name" id="team-card-name">BRASIL</span>
+                </div>
+                <div class="team-card-body">
+                    <div class="team-sprite-wrap">
+                        <div class="team-sprite-glow"></div>
+                        <div class="team-sprite" id="team-sprite"></div>
+                        <div class="team-sprite-shadow"></div>
+                    </div>
+                    <div class="team-stars" id="team-stars"></div>
+                    <div class="team-stats-row">
+                        <div class="team-stat"><span class="stat-label">ATA</span><span class="stat-val" id="stat-ata">--</span></div>
+                        <div class="team-stat"><span class="stat-label">MEI</span><span class="stat-val" id="stat-mei">--</span></div>
+                        <div class="team-stat"><span class="stat-label">DEF</span><span class="stat-val" id="stat-def">--</span></div>
+                    </div>
+                </div>
+                <div class="team-card-footer" id="team-card-footer">GRUPO A</div>
+            </div>
+
+            <button class="team-side-arrow" id="team-next" aria-label="Próximo time">&#9654;</button>
+        </div>
+
+        <div class="menu-buttons team-select-actions">
+            <button id="btn-team-random" class="menu-btn menu-btn-alt">&#127922; ALEATÓRIO</button>
+            <button id="btn-team-confirm" class="menu-btn">SELECIONAR</button>
+            <button id="btn-team-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+        <div class="menu-footer team-select-hint">&larr; &rarr; TROCAR TIME &nbsp;·&nbsp; &uarr; DEPOIS &larr; &rarr; TROCAR LIGA &nbsp;·&nbsp; ENTER SELECIONAR</div>
+    </div>
+
+    <!-- Seleção de Formação Tática -->
+    <div id="formation-selection" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 24px;">FORMAÇÃO TÁTICA</h2>
+        <div class="menu-buttons">
+            <button class="menu-btn form-btn" data-form="4-4-2">4 - 4 - 2</button>
+            <button class="menu-btn form-btn" data-form="4-3-3">4 - 3 - 3</button>
+            <button class="menu-btn form-btn" data-form="4-2-4">4 - 2 - 4</button>
+            <button class="menu-btn form-btn" data-form="4-5-1">4 - 5 - 1</button>
+            <button class="menu-btn form-btn" data-form="5-4-1">5 - 4 - 1</button>
+            <button class="menu-btn form-btn" data-form="3-5-2">3 - 5 - 2</button>
+            <button class="menu-btn form-btn" data-form="3-4-3">3 - 4 - 3</button>
+            <button id="btn-form-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Lista de Campeonatos -->
+    <div id="championship-list" class="overlay" style="display: none;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" style="font-size: 22px;">CAMPEONATOS</h2>
+        <div class="menu-buttons">
+            <button id="btn-wc" class="menu-btn">🏆 COPA DO MUNDO</button>
+            <button id="btn-br" class="menu-btn">🇧🇷 CAMPEONATO BRASILEIRO</button>
+            <button id="btn-champ-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Seleção de Modo da Copa do Mundo -->
+    <div id="wc-mode-selection" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 22px;">COPA DO MUNDO<br><span class="subtitle">32 SELEÇÕES · 8 GRUPOS</span></h2>
+        <div class="menu-buttons">
+            <button id="btn-wc-play" class="menu-btn">JOGAR <span style="opacity:.7">(ESCOLHER SELEÇÃO)</span></button>
+            <button id="btn-wc-watch" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(SÓ ASSISTIR)</span></button>
+            <button id="btn-wc-groups" class="menu-btn menu-btn-alt">DEFINIR GRUPOS <span style="opacity:.7" id="wc-groups-status">(ALEATÓRIO)</span></button>
+            <button id="btn-wc-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Sorteio Manual de Grupos - Copa do Mundo -->
+    <div id="wc-group-draw" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 18px; margin-bottom: 20px;">MONTE OS GRUPOS<br><span class="subtitle" id="draw-subtitle">SELECIONE UMA SELEÇÃO E CLIQUE NO GRUPO</span></h2>
+        <div class="draw-wrapper">
+            <div class="draw-groups" id="draw-groups"></div>
+            <div class="draw-pool-wrap">
+                <div class="draw-pool-title">SELEÇÕES DISPONÍVEIS</div>
+                <div class="draw-pool" id="draw-pool"></div>
+            </div>
+        </div>
+        <div class="menu-buttons draw-actions">
+            <button id="btn-draw-random" class="menu-btn menu-btn-alt">ALEATÓRIO</button>
+            <button id="btn-draw-reset" class="menu-btn menu-btn-alt">LIMPAR</button>
+            <button id="btn-draw-confirm" class="menu-btn">CONFIRMAR GRUPOS</button>
+            <button id="btn-draw-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Seleção de Modo do Brasileirão -->
+    <div id="br-mode-selection" class="overlay" style="display: none;">
+        <h2 class="menu-title" style="font-size: 22px;">BRASILEIRÃO 2026<br><span class="subtitle">20 TIMES · PONTOS CORRIDOS</span></h2>
+        <div class="menu-buttons">
+            <button id="btn-br-play" class="menu-btn">JOGAR <span style="opacity:.7">(ESCOLHER TIME)</span></button>
+            <button id="btn-br-watch" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(SÓ ASSISTIR)</span></button>
+            <button id="btn-br-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Hub do Torneio -->
+    <div id="tournament-hub" class="overlay" style="display: none;">
+        <div id="tournament-hub-content" class="tournament-hub-content"></div>
+    </div>
+
+    <!-- Tela de Campeão -->
+    <div id="champion-screen" class="overlay" style="display: none;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" style="font-size: 26px;">🏆 CAMPEÃO 🏆</h2>
+        <div id="champion-name" class="champion-name"></div>
+        <div class="menu-buttons">
+            <button id="btn-champion-restart" class="menu-btn">VOLTAR AO MENU</button>
+        </div>
+    </div>
+
+    <!-- Sorteio: Cara ou Coroa -->
+    <div id="coin-toss-screen" class="overlay" style="display: none; z-index: 150;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" id="coin-title" style="font-size: 24px; margin-bottom: 26px;">CARA OU COROA</h2>
+        <div class="coin-wrap">
+            <div id="coin-visual" class="coin">
+                <div class="coin-side coin-heads">C</div>
+                <div class="coin-side coin-tails">K</div>
+            </div>
+        </div>
+        <div id="coin-subtitle" class="coin-subtitle">ESCOLHA UM LADO DA MOEDA</div>
+        <div class="menu-buttons" id="coin-actions"></div>
+    </div>
+
+    <!-- Estatísticas -->
+    <div id="stats-screen" class="overlay" style="display: none;">
+        <h2 class="menu-title" id="stats-title" style="font-size: 28px;">FIM DO 1º TEMPO</h2>
+        <div class="stats-board">
+            <div class="stats-row title-row">
+                <span id="stat-team1-name">TIME 1</span>
+                <span style="color: #FFEA00;">ESTATÍSTICAS</span>
+                <span id="stat-team2-name">TIME 2</span>
+            </div>
+            <div class="stats-row">
+                <span id="stat-poss1" class="stat-highlight">0%</span>
+                <span>POSSE DE BOLA</span>
+                <span id="stat-poss2" class="stat-highlight">0%</span>
+            </div>
+            <div class="poss-bar"><div id="poss-bar-fill1"></div><div id="poss-bar-fill2"></div></div>
+            <div class="stats-row sub-row">
+                <span>EM DISPUTA: <span id="stat-possN">0%</span></span>
+            </div>
+            <div class="stats-row">
+                <span id="stat-shots1" class="stat-highlight">0</span>
+                <span>FINALIZAÇÕES</span>
+                <span id="stat-shots2" class="stat-highlight">0</span>
+            </div>
+            <div class="stats-row">
+                <span id="stat-score1" class="stat-highlight">0</span>
+                <span>PLACAR</span>
+                <span id="stat-score2" class="stat-highlight">0</span>
+            </div>
+        </div>
+        <button id="btn-next-half" class="menu-btn" style="margin-top: 30px;">2º TEMPO</button>
+    </div>
+
+    <!-- Controle de Velocidade (apenas CPU vs CPU) -->
+    <div id="speed-controls" style="display: none;">
+        <button class="speed-btn active" id="btn-speed-1" data-speed="1">1x</button>
+        <button class="speed-btn" id="btn-speed-2" data-speed="2">2x</button>
+        <button class="speed-btn" id="btn-speed-5" data-speed="5">5x</button>
+        <button class="speed-btn" id="btn-speed-7" data-speed="7">7x</button>
+        <button class="speed-btn" id="btn-speed-9" data-speed="9">9x</button>
+    </div>
+
+    <!-- Botão de Pausa (durante a partida) -->
+    <button id="btn-pause" style="display: none;" title="Pausar (ESC)">II</button>
+
+    <!-- Overlay de Pausa -->
+    <div id="pause-overlay" class="overlay" style="display: none; z-index: 200;">
+        <h2 class="menu-title" style="font-size: 30px;">JOGO PAUSADO</h2>
+        <div class="menu-buttons">
+            <button id="btn-resume" class="menu-btn">VOLTAR AO JOGO</button>
+            <button id="btn-pause-lineup" class="menu-btn menu-btn-alt" style="display:none;">ESCALAÇÃO</button>
+            <button id="btn-pause-exit" class="menu-btn menu-btn-alt">SAIR PARA O MENU INICIAL</button>
+        </div>
+    </div>
+
+    <!-- Escalação: escolha de titulares (início de jogo) e substituições (durante a partida) -->
+    <div id="lineup-screen" class="overlay" style="display: none; z-index: 170;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" id="lineup-title" style="font-size: 22px; margin-bottom: 8px;">ESCALAÇÃO</h2>
+        <div class="lineup-subtitle" id="lineup-subtitle">ESCOLHA SEUS 11 TITULARES</div>
+        <div class="lineup-wrapper" id="lineup-wrapper"></div>
+        <div class="menu-buttons lineup-actions" id="lineup-actions"></div>
+    </div>
+
+    <canvas id="pitchCanvas" width="900" height="600"></canvas>
+
+    <!-- Botão de pular o trailer inicial -->
+    <button id="btn-skip-trailer" class="skip-trailer-btn">PULAR ▶</button>
+</div>
+
+<!-- Scripts modulares organizados -->
+<script src="teams.js"></script>
+<script src="squads-data.js"></script>
+<script src="squad.js"></script>
+<script src="cointoss.js"></script>
+<script src="audio-manager.js"></script>
+<script src="match.js"></script>
+<script src="lineup.js"></script>
+<script src="rl-weights.js"></script>
+<script src="rl-brain.js"></script>
+<script src="player.js"></script>
+<script src="ball.js"></script>
+<script src="animacao.js"></script>
+<script src="hud.js"></script>
+<script src="tournaments.js"></script>
+<script src="trailer.js"></script>
+</body>
+</html>
