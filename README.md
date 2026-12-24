@@ -18,8 +18,9 @@ Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript p
 index.html        página do jogo
 css/              estilos
 js/               lógica do jogo
-js/data/          dados de times e elencos
-assets/musicas/   trilhas e sons
+js/data/          dados dos times
+squads-data.js    elencos gerados (arquivo grande, fica na raiz)
+musicas/          trilhas e sons
 tools/            scripts de apoio (não fazem parte do jogo)
 ```
 
