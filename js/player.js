@@ -74,7 +74,7 @@ function evaluateAttackOptions(player, nearestOppDist) {
     }
 
     // ---- CHUTAR: finalizar a jogada com um chute a gol ----
-    const shootRange = chu >= 78 ? 470 : 380; // quem tem chute forte arrisca de longe
+    const shootRange = chu >= 78 ? 360 : 300; // quem tem chute forte arrisca de longe
     if (distToGoal < shootRange) {
         const roleBonus = player.role === 'FWD' ? 0.35 : 0;
         const rangeFactor = clamp(1 - distToGoal / shootRange, 0, 1); // quanto mais perto, melhor a nota
@@ -87,8 +87,14 @@ function evaluateAttackOptions(player, nearestOppDist) {
         options.push({
             type: 'SHOOT', score: shootScore,
             build: () => {
-                const spread = clamp(50 - chu * 0.35, 10, 45); // CHU mais baixo = mira mais espalhada
-                return { tx: enemyGoalX, ty: FIELD_MID_Y + (Math.random() * spread * 2 - spread), power: 12 + chu * 0.045, loft: 4 };
+                // Mira no canto (±75) com erro angular: CHU baixo e chute de
+                // longe erram o alvo, inclusive pra fora. Antes a mira era o
+                // meio do gol com espalhamento máximo de 45, nunca pra fora.
+                const cornerY = FIELD_MID_Y + (Math.random() < 0.5 ? -75 : 75);
+                const ang = Math.atan2(cornerY - player.y, enemyGoalX - player.x);
+                const err = (100 - chu) * 0.0015 + distToGoal * 0.00012;
+                const finalAng = ang + (Math.random() * 2 - 1) * err;
+                return { tx: player.x + Math.cos(finalAng) * distToGoal, ty: player.y + Math.sin(finalAng) * distToGoal, power: 12 + chu * 0.045, loft: 4 };
             }
         });
     }
@@ -360,11 +366,26 @@ class Player {
 
             const goalX = (this.teamId === teamDefendingLeft) ? FIELD_LEFT : FIELD_RIGHT;
             const enemyGoalX = (this.teamId === teamDefendingLeft) ? FIELD_RIGHT : FIELD_LEFT;
-            const carrier = (ball.owner && ball.owner.teamId === this.teamId && ball.owner !== this) ? ball.owner : null;
+            const carrierRef = ball.owner || ball.intendedReceiver;
+            const carrier = (carrierRef && carrierRef.teamId === this.teamId && carrierRef !== this) ? carrierRef : null;
 
             if (this.role === 'GK') {
                 targetX = goalX + (18 * this.attackDir);
-                targetY = clamp(ball.y, FIELD_MID_Y - 55, FIELD_MID_Y + 55);
+                targetY = clamp(ball.y, FIELD_MID_Y - 85, FIELD_MID_Y + 85);
+                // Bola vindo em direção ao gol: prevê onde ela cruza a linha
+                // e vai pra lá, com velocidade conforme o GOL. Antes ficava
+                // preso a ±55 num gol de ±104, sem chance nos cantos.
+                if (!ball.owner && ball.vx * this.attackDir < -2) {
+                    const tCross = (goalX - ball.x) / ball.vx;
+                    if (tCross > 0 && tCross < 90) {
+                        const predY = ball.y + ball.vy * tCross;
+                        if (Math.abs(predY - FIELD_MID_Y) < 140) {
+                            const golAttr = (this.attrs && this.attrs.GOL) || 60;
+                            targetY = clamp(predY, FIELD_MID_Y - 85, FIELD_MID_Y + 85);
+                            moveSpeed *= 1.5 * (0.75 + golAttr / 220);
+                        }
+                    }
+                }
                 const isNearestOwnTeam = (this === closestToBall[this.teamId]);
                 if (Math.abs(ball.x - goalX) < 150 && (isNearestOwnTeam || this.isActive)) {
                     // Goleiros com GOL mais alto reagem mais rápido pra defender o chute.
@@ -432,7 +453,7 @@ class Player {
                     }
                 }
 
-                if (this.makingRun && this.role !== 'GK') {
+                if (this.makingRun && this.role !== 'GK' && ball.intendedReceiver !== this) {
                     this.runTimer--;
                     if (this.runTimer <= 0) this.makingRun = false;
                     else { targetX = this.runTargetX; targetY = this.runTargetY; moveSpeed *= 1.25; }

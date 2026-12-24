@@ -61,7 +61,7 @@
 
     window.RLBrain = {
         ready: !!net,
-        enabled: !!net, // liga por padrão se os pesos carregaram; jogador pode desligar no menu
+        enabled: false, // DESLIGADA por padrão: a rede atual escolhe CLEAR (chutão) sempre; jogador pode ligar no menu
         pickActionType: (features, mask) => net.pickActionType(features, mask)
     };
 
