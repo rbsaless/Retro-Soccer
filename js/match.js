@@ -993,7 +993,7 @@ function resetPositionsForKickoff() {
         p.x = getKickoffX(p.baseX, p.teamId); p.y = p.baseY;
         p.vx = 0; p.vy = 0; p.sprintTrail = []; p.kickCooldown = 0; p.celebSlot = null; p.dribbleTimer = 0; p.makingRun = false; p.runTimer = 0;
     });
-    ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.owner = null;
+    ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.owner = null; ball.intendedReceiver = null;
     globalPossession = 0; activePlayer = null;
     giveKickoffPossession(kickoffTeam);
 }
@@ -1134,6 +1134,7 @@ function step() {
         if (!isGoalScored) {
             matchTimer -= 1 / 60;
             if (ball.owner) { if (ball.owner.teamId === 1) stats.possession1++; else stats.possession2++; }
+            else if (ball.intendedReceiver) { if (ball.intendedReceiver.teamId === 1) stats.possession1++; else stats.possession2++; }
             else stats.possessionNeutral++;
             if (matchTimer <= 0) {
                 matchTimer = 0;

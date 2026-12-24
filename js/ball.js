@@ -7,6 +7,7 @@ const ball = {
     radius: 6, friction: 0.980, gravity: 0.55,
     isSupercharged: false, trail: [], rotation: 0,
     owner: null,
+    intendedReceiver: null,
 
     update() {
         if (isGoalScored) return;
@@ -127,6 +128,7 @@ function registerGoal(scoringTeam, side) {
 
 function assignBallOwner(player) {
     ball.owner = player;
+    ball.intendedReceiver = null;
     globalPossession = player.teamId;
     // Jogadores com DRI mais alto seguram a bola com mais confiança antes de
     // decidir a jogada. O tempo é generoso de propósito: é ele que dá ao

@@ -43,29 +43,47 @@ function evaluateAttackOptions(player, nearestOppDist) {
     const options = [];
 
     // ---- SEGURAR: continuar carregando a bola em vez de decidir agora ----
+    // Caminho até o gol livre? É o que decide entre chutar de longe e
+    // entrar com a bola: com a pista aberta, carregar vale mais que o
+    // chute de fora; com a área povoada, o chute de longe ganha sentido.
+    let goalLaneClearance = Infinity;
+    {
+        const segDx = enemyGoalX - player.x, segDy = FIELD_MID_Y - player.y;
+        const segLen2 = segDx * segDx + segDy * segDy || 1;
+        allPlayers.forEach(o => {
+            if (o.teamId === player.teamId) return;
+            const t = clamp(((o.x - player.x) * segDx + (o.y - player.y) * segDy) / segLen2, 0, 1);
+            const px = player.x + segDx * t, py = player.y + segDy * t;
+            goalLaneClearance = Math.min(goalLaneClearance, Math.hypot(o.x - px, o.y - py));
+        });
+    }
+    const laneOpen = goalLaneClearance > 75;
     const closeToGoal = distToGoal < 130;
     const tightSpace = clamp(30 - dri * 0.12, 14, 30);
-    if (player.dribbleTimer > 0 && !closeToGoal) {
+    if (player.dribbleTimer > 0 && (!closeToGoal || (laneOpen && nearestOppDist > 65 && distToGoal > 85))) {
         // Mais espaço livre e mais DRI = mais vontade de segurar; perto do gol,
         // segurar vale cada vez menos (é hora de decidir a jogada).
         // Segurar é a ação padrão enquanto há espaço: o time precisa de tempo
         // pra subir junto e oferecer opção. Só perde força sob pressão real
         // (marcador colado) ou já perto do gol, onde é hora de decidir.
         let holdScore = 0.72 + clamp(nearestOppDist - 70, -70, 180) * 0.0016 + dri * 0.002;
+        if (laneOpen && distToGoal < 460) holdScore += 0.22; // pista livre: entra com a bola
         if (nearestOppDist < tightSpace + 25) holdScore -= 0.38;
         holdScore -= (300 - Math.min(distToGoal, 300)) * 0.0002;
         options.push({ type: 'HOLD', score: holdScore });
     }
 
     // ---- CHUTAR: finalizar a jogada com um chute a gol ----
-    const shootRange = 360;
+    const shootRange = chu >= 78 ? 470 : 380; // quem tem chute forte arrisca de longe
     if (distToGoal < shootRange) {
         const roleBonus = player.role === 'FWD' ? 0.35 : 0;
         const rangeFactor = clamp(1 - distToGoal / shootRange, 0, 1); // quanto mais perto, melhor a nota
         // Ângulo importa: da ponta, sem ângulo, chutar vale bem menos que
         // cruzar/tocar pra quem chega de frente pro gol.
         const centrality = 1 - Math.min(1, Math.abs(player.y - FIELD_MID_Y) / 520);
-        const shootScore = (0.15 + roleBonus + rangeFactor * 0.45 + chu * 0.003) * (0.5 + 0.5 * centrality) * diffShot;
+        let shootScore = (0.15 + roleBonus + rangeFactor * 0.45 + chu * 0.003) * (0.5 + 0.5 * centrality) * diffShot;
+        if (distToGoal > 300 && laneOpen && nearestOppDist > 80) shootScore -= 0.18; // dá pra chegar mais perto
+        if (!laneOpen && distToGoal > 220 && chu >= 75) shootScore += 0.12; // área povoada: chute de fora
         options.push({
             type: 'SHOOT', score: shootScore,
             build: () => {
@@ -100,11 +118,23 @@ function evaluateAttackOptions(player, nearestOppDist) {
             let mateScore = forward * 1.5 + openness * 0.35 - dist * 0.10 + Math.min(160, laneClearance) * 0.5;
             if (laneClearance < 50) mateScore -= 280;
             if (forward < -60) mateScore += forward * 0.8; // recuar só em último caso
+            // Objetividade: passe que coloca o companheiro no terço final ou
+            // nas costas da defesa vale mais; virada de jogo pro lado livre
+            // também, quando o lado da bola está congestionado.
+            const mateDistToGoal = Math.abs(enemyGoalX - p.x);
+            if (mateDistToGoal < FIELD_W / 3 && forward > 40) mateScore += 130;
+            if (forward > 150 && openness > 110) mateScore += 110; // bola enfiada no espaço
+            if (Math.abs(p.y - player.y) > 330 && openness > 130) mateScore += 70; // virada de jogo
             if (mateScore > bestMateScore) { bestMateScore = mateScore; bestMate = p; }
         }
     });
     if (bestMate) {
-        const passScore = 0.25 + clamp(bestMateScore / 400, -0.3, 0.5) + pas * 0.002;
+        let passScore = 0.25 + clamp(bestMateScore / 400, -0.3, 0.5) + pas * 0.002;
+        // Tocar a bola é a regra, mas sem forçar: se a melhor opção está
+        // longe demais e não há pressão, espera o apoio encurtar.
+        const bestMateDist = Math.hypot(bestMate.x - player.x, bestMate.y - player.y);
+        if (bestMateDist > 310 && nearestOppDist > 85) passScore -= 0.22;
+        if (nearestOppDist < 60) passScore += 0.18; // sob pressão, toca rápido
         options.push({
             type: 'PASS', score: passScore,
             build: () => {
@@ -231,7 +261,8 @@ class Player {
         let isSprinting = false;
         const distToBall = Math.hypot(ball.x - this.x, ball.y - this.y);
 
-        if (!ball.owner && ball.z < 20 && distToBall < 16 && this.kickCooldown <= 0) {
+        const captureRadius = ball.intendedReceiver === this ? 32 : 21;
+        if (!ball.owner && ball.z < 26 && distToBall < captureRadius && this.kickCooldown <= 0) {
             assignBallOwner(this);
         }
       
@@ -350,19 +381,19 @@ class Player {
                     let spotX = null, spotY = null, spotWeight = 0;
                     const ballInAttack = (ball.x - FIELD_MID_X) * this.attackDir > -200;
                     if (this.role === 'FWD') {
-                        spotX = carrier.x + this.attackDir * 310;
-                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 250 : (carrier.y > FIELD_MID_Y ? -200 : 200));
-                        spotWeight = 0.58;
+                        spotX = carrier.x + this.attackDir * 220;
+                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 175 : (carrier.y > FIELD_MID_Y ? -150 : 150));
+                        spotWeight = 0.62;
                     } else if (this.role === 'MID') {
-                        spotX = carrier.x + this.attackDir * 130;
-                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 310 : (carrier.y > FIELD_MID_Y ? -280 : 280));
-                        spotWeight = 0.5;
+                        spotX = carrier.x + this.attackDir * 95;
+                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 215 : (carrier.y > FIELD_MID_Y ? -200 : 200));
+                        spotWeight = 0.55;
                     } else if (this.role === 'CDM') {
-                        spotX = carrier.x - this.attackDir * 230;
+                        spotX = carrier.x - this.attackDir * 175;
                         spotY = lerp(carrier.y, FIELD_MID_Y, 0.45);
                         spotWeight = 0.45;
                     } else if (this.role === 'DEF' && isWide && ballInAttack) {
-                        spotX = carrier.x + this.attackDir * 190;
+                        spotX = carrier.x + this.attackDir * 145;
                         spotY = this.baseY;
                         spotWeight = 0.42;
                     } else if (this.role === 'DEF') {
@@ -377,7 +408,15 @@ class Player {
                     }
                 }
 
-                if (!ball.owner && this === closestToBall[this.teamId]) {
+                if (!ball.owner && ball.intendedReceiver === this) {
+                    // Destinatário do passe corre ao encontro da bola, prevendo
+                    // onde ela vai estar, em vez de esperar parado ela chegar.
+                    const ballSpeed = Math.hypot(ball.vx, ball.vy);
+                    const meetT = clamp(Math.hypot(ball.x - this.x, ball.y - this.y) / Math.max(4, ballSpeed), 0, 22);
+                    targetX = ball.x + ball.vx * meetT * 0.8;
+                    targetY = ball.y + ball.vy * meetT * 0.8;
+                    moveSpeed *= 1.28;
+                } else if (!ball.owner && this === closestToBall[this.teamId]) {
                     targetX = ball.x; targetY = ball.y; moveSpeed *= (1.30 * diffPress);
                 } else if (ball.owner && ball.owner.teamId !== this.teamId) {
                     if (this === closestToBall[this.teamId]) {
@@ -408,7 +447,7 @@ class Player {
                 const baseAngle = this.attackDir === 1 ? 0 : Math.PI;
                 const aimAngle = Math.abs(enemyGoalX - this.x) < 400 ? angleToGoal : baseAngle;
 
-                let bestAng = aimAngle, bestClearance = -Infinity;
+                let bestAng = aimAngle, bestProbeScore = -Infinity;
                 [-0.7, -0.35, 0, 0.35, 0.7].forEach(off => {
                     const ang = aimAngle + off;
                     const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -416,7 +455,11 @@ class Player {
                     const probeY = clamp(this.y + dy * 120, FIELD_TOP + 20, FIELD_BOTTOM - 20);
                     let clearance = Infinity;
                     allPlayers.forEach(o => { if (o.teamId !== this.teamId) clearance = Math.min(clearance, Math.hypot(probeX - o.x, probeY - o.y)); });
-                    if (clearance > bestClearance) { bestClearance = clearance; bestAng = ang; }
+                    // Espaço livre + progresso em direção ao gol + fugir da
+                    // ponta: conduzir pra frente, não só escapar do marcador.
+                    const progress = (probeX - this.x) * this.attackDir;
+                    const probeScore = Math.min(170, clearance) + progress * 0.45 - Math.abs(probeY - FIELD_MID_Y) * 0.07;
+                    if (probeScore > bestProbeScore) { bestProbeScore = probeScore; bestAng = ang; }
                 });
                 
                 targetX = clamp(this.x + Math.cos(bestAng) * 120, FIELD_LEFT + 15, FIELD_RIGHT - 15);
@@ -552,7 +595,7 @@ class Player {
 
             ball.vx = Math.cos(shotAngle) * power; ball.vy = Math.sin(shotAngle) * power; ball.vz = loft;
             ball.isSupercharged = charged;
-            ball.owner = null; this.kickCooldown = 20; globalPossession = this.teamId;
+            ball.owner = null; ball.intendedReceiver = null; this.kickCooldown = 20; globalPossession = this.teamId;
             if (this.teamId === 1) stats.shots1++; else stats.shots2++;
             return;
         } else if (actionType === 'pass') {
@@ -568,6 +611,7 @@ class Player {
             });
             const pas = (this.attrs && this.attrs.PAS) || 60;
             if (best) {
+                ball.intendedReceiver = best;
                 // PAS mais alto = antecipa melhor o movimento do companheiro e passa mais firme
                 const lead = 10 + pas * 0.08;
                 tx = best.x + best.vx * lead; ty = best.y + best.vy * lead; power = 11 + pas * 0.025;
@@ -593,9 +637,9 @@ class Player {
             const result = best.build();
             tx = result.tx; ty = result.ty; power = result.power; loft = result.loft;
 
-            if (best.type === 'SHOOT') {
-                if (this.teamId === 1) stats.shots1++; else stats.shots2++;
-            } else if (best.type === 'PASS' && result.mate) {
+            if (best.type !== 'PASS') ball.intendedReceiver = null;
+            if (best.type === 'PASS' && result.mate) {
+                ball.intendedReceiver = result.mate;
                 // Tocou e passou: continua correndo pra receber de volta
                 // mais à frente (tabela), em vez de parar onde soltou a bola.
                 this.makingRun = true;
@@ -608,6 +652,16 @@ class Player {
         const dx = tx - this.x, dy = ty - this.y, len = Math.hypot(dx, dy) || 1;
         ball.vx = (dx / len) * power; ball.vy = (dy / len) * power; ball.vz = loft;
         ball.isSupercharged = false; ball.owner = null; this.kickCooldown = 18; globalPossession = this.teamId;
+        if (actionType === 'launch') ball.intendedReceiver = null;
+        // Finalização conta quando a bola é chutada em direção ao gol
+        // adversário de perto o bastante, venha de chute, passe ou chutão.
+        const enemyGoalX2 = (this.teamId === teamDefendingLeft) ? FIELD_RIGHT : FIELD_LEFT;
+        const toGoalX = enemyGoalX2 - this.x, toGoalY = FIELD_MID_Y - this.y;
+        const toGoalLen = Math.hypot(toGoalX, toGoalY) || 1;
+        const aimDot = (ball.vx * toGoalX + ball.vy * toGoalY) / (Math.hypot(ball.vx, ball.vy) * toGoalLen || 1);
+        if (toGoalLen < 560 && aimDot > 0.86 && power >= 10) {
+            if (this.teamId === 1) stats.shots1++; else stats.shots2++;
+        }
     }
 
     draw(ctx) {
