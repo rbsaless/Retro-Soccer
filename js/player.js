@@ -149,7 +149,12 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 const d = Math.hypot(bestMate.x - player.x, bestMate.y - player.y);
                 const power = clamp(d * 0.045, 8, 16);
                 const lead = clamp(d / power, 6, 26) * 0.85;
-                return { tx: bestMate.x + bestMate.vx * lead, ty: bestMate.y + bestMate.vy * lead, power, loft: 1.8, mate: bestMate };
+                let tx = bestMate.x + bestMate.vx * lead, ty = bestMate.y + bestMate.vy * lead;
+                // Erro de passe: PAS baixo e marcador colado espalham a bola.
+                const passErr = (100 - pas) * 0.0015 * (nearestOppDist < 60 ? 1.6 : 1);
+                const ang = Math.atan2(ty - player.y, tx - player.x) + (Math.random() * 2 - 1) * passErr;
+                tx = player.x + Math.cos(ang) * d; ty = player.y + Math.sin(ang) * d;
+                return { tx, ty, power, loft: 1.8, mate: bestMate };
             }
         });
     }
@@ -448,12 +453,39 @@ class Player {
                         // Pressão: o mais perto vai no portador...
                         targetX = ball.x; targetY = ball.y; moveSpeed *= (1.15 * diffPress);
                     } else if (this.role === 'DEF' || this.role === 'CDM') {
-                        // ...e a linha de trás fecha o caminho pro gol (cobertura),
-                        // em vez de ficar parada na posição de origem.
-                        const coverX = lerp(ball.x, goalX, 0.38);
-                        const coverY = lerp(ball.y, FIELD_MID_Y, 0.35);
-                        targetX = lerp(targetX, coverX, 0.45);
-                        targetY = lerp(targetY, coverY, 0.45);
+                        // Marcação homem a homem (P4): cada volante/zagueiro pega
+                        // um adversário e fica do lado do gol dele. Reatribui a
+                        // cada 30 quadros, só quem está a até 300px da posição.
+                        this.markTimer = (this.markTimer || 0) - 1;
+                        if (this.markTimer <= 0) {
+                            this.markTimer = 30;
+                            let bestMark = null, bestMarkDist = 300;
+                            allPlayers.forEach(o => {
+                                if (o.teamId === this.teamId || o.role === 'GK' || o === ball.owner) return;
+                                const d = Math.hypot(o.x - this.baseX, o.y - this.baseY);
+                                const taken = allPlayers.some(t => t.teamId === this.teamId && t !== this && t.markTarget === o);
+                                if (d < bestMarkDist && !taken) { bestMarkDist = d; bestMark = o; }
+                            });
+                            this.markTarget = bestMark;
+                        }
+                        // Segundo homem: o segundo mais perto do portador fecha
+                        // a 60px dele, do lado do gol, sem ir no bote.
+                        const matesByDist = allPlayers
+                            .filter(t => t.teamId === this.teamId && t.role !== 'GK')
+                            .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y));
+                        if (matesByDist[1] === this) {
+                            targetX = ball.x - this.attackDir * 60;
+                            targetY = lerp(ball.y, FIELD_MID_Y, 0.25);
+                            moveSpeed *= 1.08;
+                        } else if (this.markTarget) {
+                            targetX = lerp(targetX, this.markTarget.x - this.attackDir * 35, 0.65);
+                            targetY = lerp(targetY, this.markTarget.y, 0.65);
+                        } else {
+                            const coverX = lerp(ball.x, goalX, 0.38);
+                            const coverY = lerp(ball.y, FIELD_MID_Y, 0.35);
+                            targetX = lerp(targetX, coverX, 0.45);
+                            targetY = lerp(targetY, coverY, 0.45);
+                        }
                     }
                 }
 
