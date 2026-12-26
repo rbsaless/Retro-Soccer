@@ -148,6 +148,14 @@ function evaluateAttackOptions(player, nearestOppDist) {
             if (mateDistToGoal < FIELD_W / 3 && forward > 40) mateScore += 130 * directBonus;
             if (forward > 150 && openness > 110) mateScore += 110 * directBonus; // bola enfiada no espaço
             if (Math.abs(p.y - player.y) > 330 && openness > 130) mateScore += 70; // virada de jogo
+            // Impedimento: companheiro à frente da linha no momento do passe
+            // perde muita nota; lance milimétrico também é evitado.
+            if (typeof evaluateOffsidePosition === 'function') {
+                const off = evaluateOffsidePosition(player, p, allPlayers, ball.x);
+                if (off.offside && !off.marginal) mateScore -= 680;
+                else if (off.offside) mateScore -= 280;
+                else if (off.marginal) mateScore -= 70;
+            }
             mateScore += (Math.random() * 2 - 1) * diff.decisionNoise * 260;
             if (mateScore > bestMateScore) { bestMateScore = mateScore; bestMate = p; }
         }
@@ -621,6 +629,17 @@ class Player {
                 }
             }
 
+            // Sem a bola e com o time em posse, o apoio não passa da linha
+            // do penúltimo defensor (nem da bola): fica em condição legal
+            // esperando o passe. Quem já é o destinatário corre pra bola.
+            if (teamHasPossession && this.role !== 'GK' && ball.intendedReceiver !== this &&
+                ball.owner && ball.owner.teamId === this.teamId &&
+                typeof offsideLineInfo === 'function') {
+                const line = offsideLineInfo(this.teamId, allPlayers);
+                const limitS = Math.max(line.lineS, ball.x * this.attackDir) - 10;
+                if (targetX * this.attackDir > limitS) targetX = limitS * this.attackDir;
+            }
+
             let sepX = 0, sepY = 0;
             allPlayers.forEach(o => {
                 if (o !== this && o.teamId === this.teamId) {
@@ -732,6 +751,7 @@ class Player {
                 ball.vy = (bestTarget.y - this.y) * 0.25 + this.facingY * 6;
                 ball.vz = 2;
                 ball.isSupercharged = false;
+                if (typeof noteOffsideOpponentTouch === 'function') noteOffsideOpponentTouch(this);
                 globalPossession = this.teamId;
                 activePlayer = this;
                 this.kickCooldown = 18;
@@ -748,6 +768,7 @@ class Player {
     tryToKickBall(actionType) {
         if (ball.owner !== this && actionType !== 'launch') return;
         let tx = 0, ty = 0, power = 0, loft = 0;
+        let aiKickType = null;
 
         if (actionType === 'shoot') {
             const charged = this.chargeAmount > 5;
@@ -760,6 +781,7 @@ class Player {
             const baseAngle = Math.atan2(this.facingY, this.facingX);
             const shotAngle = baseAngle + (Math.random() * 2 - 1) * inaccuracy;
 
+            if (typeof noteOffsideKick === 'function') noteOffsideKick(this, 'shoot', null);
             ball.vx = Math.cos(shotAngle) * power; ball.vy = Math.sin(shotAngle) * power; ball.vz = loft;
             ball.isSupercharged = charged;
             ball.owner = null; ball.intendedReceiver = null; ball.gkHands = false; this.kickCooldown = 20; globalPossession = this.teamId;
@@ -818,6 +840,7 @@ class Player {
             const options = rawOptions.filter(o => o.type !== 'HOLD');
             options.rlFeatures = rawOptions.rlFeatures; // .filter() perde propriedades extras do array original
             const best = chooseAttackOption(options);
+            aiKickType = best.type;
             const result = best.build();
             tx = result.tx; ty = result.ty; power = result.power; loft = result.loft;
 
@@ -833,6 +856,10 @@ class Player {
             }
         }
 
+        // Impedimento/VAR: fotografa as posições antes de a bola sair.
+        if (typeof noteOffsideKick === 'function') {
+            noteOffsideKick(this, actionType === 'ai' ? aiKickType : actionType, ball.intendedReceiver);
+        }
         const dx = tx - this.x, dy = ty - this.y, len = Math.hypot(dx, dy) || 1;
         ball.vx = (dx / len) * power; ball.vy = (dy / len) * power; ball.vz = loft;
         ball.isSupercharged = false; ball.owner = null; ball.gkHands = false; this.kickCooldown = 18; globalPossession = this.teamId;
