@@ -9,6 +9,8 @@ const ball = {
     owner: null,
     intendedReceiver: null,
     gkHands: false,
+    gkHoldTimer: 0,      // quadros restantes p/ o goleiro repor a bola (watchdog)
+    kickoffIdleTimer: 0, // saída de bola humana parada: repõe sozinha após ~6s
 
     update() {
         if (isGoalScored) return;
@@ -121,12 +123,11 @@ function registerGoal(scoringTeam, side) {
     // O time que sofreu o gol é quem repõe a bola em jogo.
     kickoffTeam = scoringTeam === 1 ? 2 : 1;
 
-    setTimeout(() => {
-        if (matchState !== 'PLAYING') return; // trailer: não teleporta a cena
-        resetPositionsForKickoff();
-        isGoalScored = false;
-        celebrationTeamId = null;
-    }, 2600);
+    // Reposição por timer de quadros (não setTimeout): pausar durante a
+    // comemoração não pode cancelar a saída de bola. O step() da partida
+    // decrementa goalResetTimer e sempre volta ao meio-campo. No trailer
+    // (matchState != PLAYING) não há reposição: a cena cuida de si.
+    goalResetTimer = (matchState === 'PLAYING') ? 150 : 0;
 }
 
 function assignBallOwner(player) {
@@ -147,4 +148,9 @@ function assignBallOwner(player) {
     // nível (humano e CPU vs CPU mantêm o padrão).
     const react = (typeof cpuDifficultyFor === 'function') ? cpuDifficultyFor(player).reactionFrames : 16;
     player.decisionCooldown = ball.gkHands ? Math.max(28, react + 22) : Math.max(5, react);
+    // Watchdog do goleiro: com a bola nas mãos repõe em até ~4s; com a bola
+    // no pé (recebeu passe), até ~6s. Vale p/ CPU e p/ goleiro humano, que
+    // antes ficava segurando a bola para sempre se ninguém apertasse tecla.
+    ball.gkHoldTimer = player.role === 'GK' ? (ball.gkHands ? 240 : 360) : 0;
+    ball.kickoffIdleTimer = 0;
 }

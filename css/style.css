@@ -10,7 +10,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
+    height: 100dvh;
     font-family: 'Press Start 2P', monospace;
     overflow: hidden;
 }
@@ -18,8 +18,10 @@ body {
 #game-container {
     position: relative;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.9), 0 0 0 2px #333;
-    max-width: 100%;
-    max-height: 100vh;
+    /* Cabe inteiro na janela, inclusive baixa (ex.: 1168x553): escala
+       mantendo a proporção 900x600 em vez de cortar topo/rodapé. */
+    width: min(900px, 100vw, 150dvh);
+    aspect-ratio: 3 / 2;
     border-radius: 6px;
     overflow: hidden;
 }
@@ -28,7 +30,8 @@ canvas {
     background-color: #1e7540;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
-    max-width: 100%;
+    width: 100%;
+    height: 100%;
     display: block;
 }
 
@@ -39,10 +42,12 @@ canvas {
     background: linear-gradient(180deg, rgba(5,10,5,0.92) 0%, rgba(0,0,0,0.96) 100%);
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     align-items: center;
     z-index: 100;
     text-align: center;
+    overflow-y: auto;
+    padding: 10px 12px;
 }
 
 .stadium-glow {
@@ -914,4 +919,25 @@ canvas {
 @media (max-width: 720px) {
   #lineup-screen .lineup-columns { grid-template-columns: 1fr 1fr; }
   #lineup-screen .lineup-list-single { grid-template-columns: 1fr 1fr; }
+}
+
+/* --- JANELA BAIXA: tudo cabe sem cortar título nem botão --- */
+@media (max-height: 640px) {
+  .menu-title { font-size: 26px; margin-bottom: 18px; line-height: 1.35; }
+  .menu-title .subtitle { font-size: 12px; }
+  .menu-buttons { gap: 8px; }
+  .menu-btn { padding: 10px 18px; font-size: 12px; }
+  .main-menu-v2 { padding: 8px 26px; }
+  .menu-title-v2 { font-size: 24px; margin-bottom: 10px; }
+  .menu-buttons-v2 .menu-btn { padding: 7px 14px; font-size: 10px; }
+  .menu-footer-v2 { margin-top: 8px; }
+  .menu-showcase { padding: 10px 14px 9px; }
+  .menu-showcase-stage { height: 238px; }
+  .menu-showcase-player { width: 178px; height: 223px; }
+  .menu-showcase-team { font-size: 16px; }
+  .menu-showcase-meta { margin: 3px 0 8px; }
+  .controls-card { padding: 12px 20px; font-size: 15px; }
+  .controls-card div { padding: 4px 0; }
+  /* PULAR sai de cima do título do trailer: vai para o canto inferior. */
+  .skip-trailer-btn { top: auto; bottom: 12px; right: 12px; }
 }

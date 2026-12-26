@@ -640,6 +640,7 @@ if (btnPauseExitEl) btnPauseExitEl.addEventListener('click', () => {
 let scoreMyTeam = 0, scoreOppTeam = 0;
 let lastGoalTeam = 0, lastGoalTimer = 0; // destaque do placar logo após o gol
 let isGoalScored = false;
+let goalResetTimer = 0; // quadros de comemoração até a saída de bola (watchdog no step)
 let messageTimer = 0, matchMessage = "";
 let globalPossession = 0;
 let activePlayer = null;
@@ -1133,7 +1134,12 @@ function giveKickoffPossession(team) {
             if (d < bestDist) { bestDist = d; best = p; }
         }
     });
-    if (best) assignBallOwner(best);
+    if (best) {
+        assignBallOwner(best);
+        // Saída humana parada não trava a partida: sem tecla por ~6s, o
+        // jogador toca a bola sozinho (qualquer tecla zera o relógio).
+        if (team === 1 && gameMode === 'PVC') ball.kickoffIdleTimer = 360;
+    }
 }
 
 // Substituição automática de intervalo: o titular de linha mais desgastado (menor
@@ -1310,6 +1316,21 @@ function step() {
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
     } else if (matchState === 'PLAYING') {
+        // Watchdogs anti soft-lock (quadros, não relógio de parede):
+        if (isGoalScored) {
+            if (goalResetTimer > 0) goalResetTimer--;
+            if (goalResetTimer <= 0) {
+                resetPositionsForKickoff();
+                isGoalScored = false;
+                celebrationTeamId = null;
+            }
+        } else if (ball.owner && ball.owner.role === 'GK' && ball.gkHoldTimer > 0) {
+            if (--ball.gkHoldTimer <= 0) ball.owner.tryToKickBall('ai');
+        } else if (ball.owner && ball.kickoffIdleTimer > 0) {
+            const anyKey = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || keys.e || keys.s || keys.d || keys.a;
+            if (anyKey) ball.kickoffIdleTimer = 0;
+            else if (--ball.kickoffIdleTimer <= 0) ball.owner.tryToKickBall('ai');
+        }
         ball.update();
 
         if (!isGoalScored) {

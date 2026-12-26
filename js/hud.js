@@ -165,7 +165,7 @@ function drawScoreBug() {
 function drawScreenHUD() {
     drawScoreBug();
 
-    const mapW = 240, mapH = 130, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 4;
+    const mapW = 240, mapH = 118, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 24;
     ctx.fillStyle = 'rgba(55,75,110,0.75)';
     ctx.fillRect(mapX, mapY, mapW, mapH);
     ctx.setLineDash([3, 3]);
@@ -186,6 +186,10 @@ function drawScreenHUD() {
     ctx.fillStyle = ball.isSupercharged ? '#FFEA00' : '#FFA500';
     const bx = mapX + ((ball.x - FIELD_LEFT) / FIELD_W) * mapW, by = mapY + ((ball.y - FIELD_TOP) / FIELD_H) * mapH;
     ctx.fillRect(bx - 2, by - 2, 4, 4);
+
+    // Rodapé de controles da partida (teclas reais do jogo).
+    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho',
+        canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
 
     const p1 = closestToBall[1], p2 = closestToBall[2];
     if (p1) drawPlayerLabel(p1, 6, canvas.height - 6, 'left');
