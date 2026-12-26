@@ -564,6 +564,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyD') keys.d = true;
     if (e.code === 'KeyA') keys.a = true;
     if (typeof handleReplayPenaltyKey === 'function' && handleReplayPenaltyKey(e)) return;
+    if (typeof handleTacticsKey === 'function' && handleTacticsKey(e)) return;
     if (e.code === 'KeyT') {
         e.preventDefault();
         if (!e.repeat) toggleTechnicalArea();
@@ -1063,6 +1064,7 @@ function finishMatchSetup() {
     isGoalScored = false;
     globalPossession = 0;
     resetReplayPenaltyState();
+    resetMatchTactics(); // time 1: tática do pré-jogo; time 2: tática própria da CPU
     resetReferee();
     if (!pitchTexture) buildPitchTexture();
     if (crowdFans.length === 0) generateCrowd();
@@ -1413,6 +1415,7 @@ function step() {
             else if (dEng < 30) globalPossession = 1; else if (dFla < 30) globalPossession = 2;
         }
 
+        updateMatchTactics(); // contra-ataque (troca de posse) + mentalidade da CPU
         allPlayers.forEach(p => { p.isActive = (p === activePlayer) && !isGoalScored; p.update(p.teamId === globalPossession); });
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));

@@ -1043,3 +1043,24 @@ canvas {
   #penalty-message { font-size: 15px; }
   .penalty-zone-btn { padding: 7px 4px; }
 }
+
+/* --- TÁTICAS: mesma aba no pré-jogo e na Área Técnica --- */
+.prematch-card { max-height: 62vh; overflow-y: auto; }
+.prematch-tactics-head { color: #FFEA00; font-size: 11px; line-height: 1.5; text-align: left; border-top: 2px solid rgba(255,255,255,.25); padding-top: 12px; }
+.prematch-tactics-head small { display: block; color: #c9b6ff; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 12px; }
+.technical-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.technical-tab-btn { font-family: 'Press Start 2P', monospace; font-size: 9px; color: #fff; cursor: pointer; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.45); padding: 10px 6px; }
+.technical-tab-btn.active { background: #2ecc71; color: #07130a; border-color: #fff; }
+.technical-tab-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 3px; }
+.tactics-editor { display: flex; flex-direction: column; gap: 7px; text-align: left; }
+.tactics-title { font-size: 8px; color: #FFEA00; letter-spacing: .6px; margin-top: 4px; }
+.tactics-btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tactics-btn { font-family: 'Press Start 2P', monospace; font-size: 7px; line-height: 1.5; color: #fff; cursor: pointer; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.45); padding: 8px 7px; }
+.tactics-btn:hover { background: #FFEA00; color: #111; }
+.tactics-btn.active { background: linear-gradient(180deg, #2fa845 0%, #1c7a33 100%); border-color: #FFEA00; color: #fff; }
+.tactics-custom-tag { font-family: 'Press Start 2P', monospace; font-size: 7px; color: #111; background: #FFEA00; padding: 5px 6px; }
+.tactics-slider-row { display: flex; flex-direction: column; gap: 2px; }
+.tactics-slider-label { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px; color: #fff; letter-spacing: .4px; }
+.tactics-slider { width: 100%; accent-color: #2ecc71; cursor: pointer; }
+.tactics-slider-ends { display: flex; justify-content: space-between; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 10px; color: #c9b6ff; letter-spacing: .5px; }
+.tactics-hint { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 12px; color: #c9b6ff; }

@@ -166,6 +166,18 @@ function drawScoreBug() {
         ctx.strokeRect(tagX, y + h + 22, labelW, 28);
         pixelText(label, tagX + labelW / 2, y + h + 37, 11, goalFlash ? '#111111' : '#FFEA00', 'center');
     }
+    // Tática atual do time 1 ao lado do placar (mentalidade sempre visível).
+    if (typeof teamTactics !== 'undefined' && teamTactics[1]) {
+        const tac = teamTactics[1];
+        const tx = x + w + 10, tw = 168;
+        ctx.fillStyle = 'rgba(7,10,24,0.82)';
+        ctx.fillRect(tx, y, tw, h);
+        ctx.strokeStyle = 'rgba(46,204,113,0.85)'; ctx.lineWidth = 2;
+        ctx.strokeRect(tx, y, tw, h);
+        pixelText('TÁTICA', tx + 10, y + 13, 7, '#2ecc71', 'left');
+        pixelText(tacticStyleLabel(tac), tx + 10, y + 27, 7, '#FFFFFF', 'left');
+        pixelText(MENTALITY_LABELS[tac.mentality], tx + 10, y + 40, 7, '#FFEA00', 'left');
+    }
     ctx.restore();
 }
 
@@ -195,7 +207,7 @@ function drawScreenHUD() {
     ctx.fillRect(bx - 2, by - 2, 4, 4);
 
     // Rodapé de controles da partida (teclas reais do jogo).
-    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho · T área técnica · ESC pausa',
+    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho · T área técnica · Q/W mentalidade · ESC pausa',
         canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
 
     const p1 = closestToBall[1], p2 = closestToBall[2];
