@@ -62,9 +62,16 @@ function teamAbbr(team) {
 // Relógio de transmissão: mapeia a duração real de cada tempo para 45
 // minutos de jogo (1º tempo 00:00-45:00, 2º tempo 45:00-90:00).
 function broadcastClock() {
-    const halfLen = (typeof HALF_DURATION === 'number' && HALF_DURATION > 0) ? HALF_DURATION : 120;
+    // 1º/2º tempo mapeiam p/ 45 min cada; cada tempo da prorrogação, 15 min
+    // (relógio segue além de 90:00 até 120:00).
+    const isExtra = currentHalf >= 3;
+    const halfLen = isExtra
+        ? ((typeof matchExtraDuration === 'number' && matchExtraDuration > 0) ? matchExtraDuration : 60)
+        : ((typeof HALF_DURATION === 'number' && HALF_DURATION > 0) ? HALF_DURATION : 120);
     const frac = clamp(1 - matchTimer / halfLen, 0, 1);
-    const totalSec = Math.floor(((currentHalf - 1) * 45 + frac * 45) * 60);
+    const baseMin = { 1: 0, 2: 45, 3: 90, 4: 105 }[currentHalf] || 0;
+    const spanMin = isExtra ? 15 : 45;
+    const totalSec = Math.floor((baseMin + frac * spanMin) * 60);
     const mm = Math.floor(totalSec / 60), ss = totalSec % 60;
     return `${mm < 10 ? '0' + mm : mm}:${ss < 10 ? '0' + ss : ss}`;
 }
@@ -127,7 +134,7 @@ function drawScoreBug() {
     ctx.fillStyle = 'rgba(255,234,0,0.14)';
     ctx.fillRect(cx, y, segClock, h);
     pixelText(broadcastClock(), cx + segClock / 2, y + 17, 14, '#FFEA00', 'center');
-    pixelText(`${currentHalf}º TEMPO`, cx + segClock / 2, y + 35, 8, '#FFFFFF', 'center');
+    pixelText(periodLabel(currentHalf), cx + segClock / 2, y + 35, currentHalf >= 3 ? 7 : 8, '#FFFFFF', 'center');
 
     // Cartões embaixo do placar, alinhados a cada time
     teams.forEach((entry, i) => {

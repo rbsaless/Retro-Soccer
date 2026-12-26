@@ -309,7 +309,7 @@ function finalizeKnockout(f) {
 }
 function simulateKnockoutFixture(f) { f.hg = simulateScore(); f.ag = simulateScore(); finalizeKnockout(f); }
 
-function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
+function startVisualMatch(homeId, awayId, cvcMode, onComplete, context) {
     myTeamData = teamsData[homeId];
     oppTeamData = teamsData[awayId];
     // BUG CORRIGIDO: faltava atualizar os IDs dos times (só os objetos de dados
@@ -327,8 +327,9 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
     matchMessage = ''; messageTimer = 0;
     stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0 };
     tournamentPendingCallback = onComplete;
+    resetReplayPenaltyState();
 
-    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay', 'technical-panel'].forEach(id => {
+    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay', 'technical-panel', 'prematch-settings', 'penalty-panel', 'btn-skip-replay'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });
@@ -344,8 +345,15 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
     } else {
         speedControlsEl.style.display = 'none';
     }
-    setupMatch();
-    startGameLoop();
+    // Pré-jogo também no campeonato: tempo de jogo e prorrogação valem;
+    // empate é travado pela fase (grupos empatam, mata-mata decide).
+    openPreMatchSettings(context || { kind: 'GROUP', knockout: false }, () => {
+        setupMatch();
+        startGameLoop();
+    }, () => {
+        tournamentPendingCallback = null;
+        showTournamentHub();
+    });
 }
 
 function watchFixture(f) {
@@ -355,12 +363,29 @@ function watchFixture(f) {
     const cvc = isMine ? (tournamentCoachMode ? 'COACH' : false) : true;
     const engineHomeId = playerIsAway ? f.away : f.home;
     const engineAwayId = playerIsAway ? f.home : f.away;
-    startVisualMatch(engineHomeId, engineAwayId, cvc, (scoreA, scoreB) => {
+    startVisualMatch(engineHomeId, engineAwayId, cvc, (scoreA, scoreB, result) => {
         if (playerIsAway) { f.ag = scoreA; f.hg = scoreB; }
         else { f.hg = scoreA; f.ag = scoreB; }
-        if (wcTournament.stage === 'GROUPS') f.played = true; else finalizeKnockout(f);
+        if (wcTournament.stage === 'GROUPS') {
+            f.played = true;
+        } else if (result && result.penalties) {
+            // Disputa jogável/animada: o vencedor real chega ao chaveamento.
+            f.played = true;
+            f.pen = playerIsAway
+                ? { h: result.penalties.score2, a: result.penalties.score1 }
+                : { h: result.penalties.score1, a: result.penalties.score2 };
+            f.winner = result.penalties.winnerTeam === 1 ? engineHomeId : engineAwayId;
+        } else if (f.hg !== f.ag) {
+            f.played = true;
+            f.pen = null;
+            f.winner = f.hg > f.ag ? f.home : f.away;
+        } else {
+            finalizeKnockout(f); // rede de segurança: mata-mata nunca fica sem vencedor
+        }
         showTournamentHub();
-    });
+    }, wcTournament.stage === 'GROUPS'
+        ? { kind: 'GROUP', knockout: false }
+        : { kind: 'KNOCKOUT', knockout: true });
 }
 
 function simulateFixtureAction(f) {
@@ -438,7 +463,7 @@ function advanceStage() {
 }
 
 function showTournamentHub() {
-    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection'].forEach(id => {
+    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'prematch-settings', 'penalty-panel', 'btn-skip-replay'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });
@@ -631,7 +656,7 @@ function brWatchFixture(f) {
         if (playerIsAway) { f.ag = scoreA; f.hg = scoreB; } else { f.hg = scoreA; f.ag = scoreB; }
         f.played = true;
         showTournamentHub();
-    });
+    }, { kind: 'LEAGUE', knockout: false });
 }
 
 function brAdvanceRound() {

@@ -55,6 +55,8 @@
             <div><b>A</b><span>lançamento (com a bola) / carrinho (sem a bola)</span></div>
             <div><b>ESC ou P</b><span>pausar o jogo de verdade</span></div>
             <div><b>T</b><span>área técnica — o jogo continua; substituições e esquema valem ao fechar</span></div>
+            <div><b>ESPAÇO</b><span>pular o replay do gol</span></div>
+            <div><b>PÊNALTIS</b><span>setas escolhem o canto do chute ou do pulo do goleiro; D/Espaço/Enter confirma</span></div>
             <div><b>Ç / L</b><span>trocar a música do menu</span></div>
             <p>A dificuldade muda a <b>inteligência</b> da CPU — reação, marcação, escolhas de passe/chute e posicionamento — e não só a velocidade.</p>
         </div>
@@ -141,6 +143,44 @@
             <button class="menu-btn form-btn" data-form="3-5-2">3 - 5 - 2</button>
             <button class="menu-btn form-btn" data-form="3-4-3">3 - 4 - 3</button>
             <button id="btn-form-back" class="menu-btn menu-btn-alt">VOLTAR</button>
+        </div>
+    </div>
+
+    <!-- Pré-jogo: tempo de jogo, empate e tempo da prorrogação -->
+    <div id="prematch-settings" class="overlay" style="display: none; z-index: 180;">
+        <div class="stadium-glow"></div>
+        <h2 class="menu-title" style="font-size: 24px; margin-bottom: 10px;">PRÉ-JOGO</h2>
+        <div id="prematch-note" class="prematch-note">CONFIGURE A PARTIDA ANTES DE ROLAR A BOLA</div>
+        <div class="prematch-card">
+            <div class="prematch-row">
+                <div class="prematch-label">TEMPO DE JOGO<small>por tempo</small></div>
+                <div class="prematch-options">
+                    <button class="prematch-btn prematch-duration-btn" data-duration="60">1 MIN</button>
+                    <button class="prematch-btn prematch-duration-btn" data-duration="120">2 MIN</button>
+                    <button class="prematch-btn prematch-duration-btn" data-duration="180">3 MIN</button>
+                    <button class="prematch-btn prematch-duration-btn" data-duration="300">5 MIN</button>
+                </div>
+            </div>
+            <div class="prematch-row">
+                <div class="prematch-label">SE EMPATAR</div>
+                <div class="prematch-options prematch-options-draw">
+                    <button class="prematch-btn prematch-draw-btn" data-draw="DRAW">TERMINA EMPATADO</button>
+                    <button class="prematch-btn prematch-draw-btn" data-draw="PENS">PÊNALTIS DIRETO</button>
+                    <button class="prematch-btn prematch-draw-btn" data-draw="EXTRA_PENS">PRORROGAÇÃO + PÊNALTIS</button>
+                </div>
+            </div>
+            <div class="prematch-row" id="prematch-extra-row" style="display: none;">
+                <div class="prematch-label">TEMPO DA PRORROGAÇÃO<small>por tempo</small></div>
+                <div class="prematch-options">
+                    <button class="prematch-btn prematch-extra-btn" data-extra="30">30 SEG</button>
+                    <button class="prematch-btn prematch-extra-btn" data-extra="60">1 MIN</button>
+                    <button class="prematch-btn prematch-extra-btn" data-extra="120">2 MIN</button>
+                </div>
+            </div>
+        </div>
+        <div class="menu-buttons prematch-actions">
+            <button id="btn-prematch-confirm" class="menu-btn">▶ COMEÇAR PARTIDA</button>
+            <button id="btn-prematch-back" class="menu-btn menu-btn-alt">VOLTAR</button>
         </div>
     </div>
 
@@ -253,6 +293,14 @@
                 <span>PLACAR</span>
                 <span id="stat-score2" class="stat-highlight">0</span>
             </div>
+            <div class="stats-row" id="stat-penalty-row" style="display: none;">
+                <span id="stat-penalty1" class="stat-highlight">0</span>
+                <span>PÊNALTIS</span>
+                <span id="stat-penalty2" class="stat-highlight">0</span>
+            </div>
+            <div class="stats-row sub-row" id="stat-result-row" style="display: none;">
+                <span id="stat-result-text"></span>
+            </div>
         </div>
         <button id="btn-next-half" class="menu-btn" style="margin-top: 30px;">2º TEMPO</button>
     </div>
@@ -314,6 +362,25 @@
 
     <canvas id="pitchCanvas" width="900" height="600"></canvas>
 
+    <!-- Replay do gol: pular -->
+    <button id="btn-skip-replay" class="skip-replay-btn" style="display: none;">PULAR REPLAY ▶</button>
+
+    <!-- Pênaltis: placar, mensagem e grade de cantos -->
+    <div id="penalty-panel" style="display: none;">
+        <div id="penalty-score"></div>
+        <div id="penalty-message"></div>
+        <div id="penalty-zones" style="display: none;">
+            <button class="penalty-zone-btn" data-col="0" data-row="1">↖ ALTO</button>
+            <button class="penalty-zone-btn" data-col="1" data-row="1">↑ ALTO</button>
+            <button class="penalty-zone-btn" data-col="2" data-row="1">↗ ALTO</button>
+            <button class="penalty-zone-btn" data-col="0" data-row="0">↙ BAIXO</button>
+            <button class="penalty-zone-btn" data-col="1" data-row="0">↓ BAIXO</button>
+            <button class="penalty-zone-btn" data-col="2" data-row="0">↘ BAIXO</button>
+        </div>
+        <div id="penalty-hint"></div>
+        <button id="btn-penalty-done" class="menu-btn" style="display: none;">VER RESULTADO</button>
+    </div>
+
     <!-- Botão de pular o trailer inicial -->
     <button id="btn-skip-trailer" class="skip-trailer-btn">PULAR ▶</button>
 </div>
@@ -333,6 +400,7 @@
 <script src="js/ball.js"></script>
 <script src="js/animation.js"></script>
 <script src="js/hud.js"></script>
+<script src="js/replay-penalties.js"></script>
 <script src="js/tournaments.js"></script>
 <script src="js/trailer.js"></script>
 </body>

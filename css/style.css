@@ -1001,3 +1001,45 @@ canvas {
     .side-panel-title { font-size: 13px; }
     .technical-row { min-height: 29px; }
 }
+
+/* --- PRÉ-JOGO: tempo, empate, prorrogação --- */
+.prematch-note { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; color: #c9b6ff; letter-spacing: .4px; margin-bottom: 16px; position: relative; z-index: 2; }
+.prematch-card { width: min(700px, 94%); background: linear-gradient(180deg, rgba(20,20,20,.96), rgba(0,0,0,.96)); border: 3px solid #fff; box-shadow: 5px 5px 0 #000; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; position: relative; z-index: 2; }
+.prematch-row { display: flex; align-items: center; gap: 16px; }
+.prematch-label { min-width: 190px; text-align: left; color: #FFEA00; font-size: 10px; line-height: 1.5; }
+.prematch-label small { display: block; color: #c9b6ff; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 12px; }
+.prematch-options { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.prematch-btn { font-family: 'Press Start 2P', monospace; font-size: 9px; color: #fff; cursor: pointer; background: linear-gradient(180deg, #444 0%, #222 100%); border: 2px solid rgba(255,255,255,.55); padding: 11px 10px; box-shadow: 3px 3px 0 #000; }
+.prematch-btn:hover:not(:disabled) { background: #FFEA00; color: #111; }
+.prematch-btn.active { background: linear-gradient(180deg, #2fa845 0%, #1c7a33 100%); border-color: #FFEA00; color: #fff; }
+.prematch-btn:disabled { opacity: .32; cursor: not-allowed; }
+.prematch-actions { flex-direction: row; flex-wrap: wrap; justify-content: center; margin-top: 20px; gap: 12px; }
+.prematch-actions .menu-btn { font-size: 11px; padding: 13px 18px; }
+@media (max-height: 640px) {
+  .prematch-card { padding: 12px 14px; gap: 10px; }
+  .prematch-btn { padding: 8px; font-size: 8px; }
+  .prematch-note { margin-bottom: 9px; font-size: 13px; }
+}
+
+/* --- REPLAY / PÊNALTIS --- */
+.skip-replay-btn { position: absolute; right: 12px; bottom: 44px; z-index: 220; font-family: 'Press Start 2P', monospace; font-size: 9px; color: #111; background: #FFEA00; border: 2px solid #fff; padding: 9px 12px; cursor: pointer; box-shadow: 2px 2px 0 #000; }
+.skip-replay-btn:hover { background: #fff; }
+#penalty-panel { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 215; width: min(640px, 94%); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 14px; color: #fff; background: rgba(5,10,24,.92); border: 3px solid #fff; box-shadow: 5px 5px 0 rgba(0,0,0,.7); text-align: center; }
+#penalty-score { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #FFEA00; flex-wrap: wrap; justify-content: center; }
+.penalty-vs { color: #fff; font-size: 9px; }
+.penalty-dots { display: inline-flex; gap: 3px; font-size: 13px; }
+.penalty-dot.scored { color: #2ecc71; }
+.penalty-dot.missed { color: #ff3b3b; }
+.penalty-dot.pending { color: rgba(255,255,255,.45); }
+#penalty-message { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 18px; line-height: 1.15; }
+#penalty-zones { grid-template-columns: repeat(3, 1fr); gap: 7px; width: min(430px, 100%); }
+.penalty-zone-btn { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #fff; cursor: pointer; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.55); padding: 10px 5px; }
+.penalty-zone-btn:hover { background: #FFEA00; color: #111; }
+.penalty-zone-btn.active { background: linear-gradient(180deg, #2fa845 0%, #1c7a33 100%); border-color: #FFEA00; }
+#penalty-hint { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 12px; color: #c9b6ff; }
+#btn-penalty-done { font-size: 10px; padding: 11px 16px; }
+@media (max-height: 640px) {
+  #penalty-panel { padding: 8px 10px; gap: 5px; }
+  #penalty-message { font-size: 15px; }
+  .penalty-zone-btn { padding: 7px 4px; }
+}
