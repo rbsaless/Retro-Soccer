@@ -10,6 +10,8 @@ let technicalAreaOpen = false;
 let technicalPendingFormation = null;
 let technicalPendingSubs = []; // [{ outPlayer, incoming }]
 let technicalPickingPlayer = null;
+let technicalPendingTactics = null; // tática pendente: só vale ao fechar
+let technicalTab = 'TEAM'; // 'TEAM' (esquema/subs) | 'TACTICS'
 
 const technicalPanelEl = document.getElementById('technical-panel');
 const technicalBtnEl = document.getElementById('btn-technical');
@@ -35,6 +37,7 @@ function openTechnicalArea() {
     technicalPendingFormation = playerFormation;
     technicalPendingSubs = [];
     technicalPickingPlayer = null;
+    technicalPendingTactics = cloneTactics(teamTactics[1]);
     // Solta qualquer tecla de ação carregada: o controle agora é da CPU.
     Object.keys(keys).forEach(k => { keys[k] = false; });
     allPlayers.forEach(p => {
@@ -52,10 +55,12 @@ function closeTechnicalArea(applyChanges) {
     if (!technicalAreaOpen) return false;
     const pendingFormation = technicalPendingFormation;
     const pendingSubs = technicalPendingSubs.slice();
+    const pendingTactics = technicalPendingTactics;
     technicalAreaOpen = false;
     technicalPendingFormation = null;
     technicalPendingSubs = [];
     technicalPickingPlayer = null;
+    technicalPendingTactics = null;
     if (technicalPanelEl) technicalPanelEl.style.display = 'none';
     if (applyChanges) {
         const formationChanged = !!(pendingFormation && pendingFormation !== playerFormation);
@@ -63,7 +68,9 @@ function closeTechnicalArea(applyChanges) {
         // ficou/entrou. Tudo só agora, com o painel já fechado.
         pendingSubs.forEach(sub => applyTechnicalSubstitution(sub));
         if (formationChanged) applyFormationChange(pendingFormation);
-        if (pendingSubs.length || formationChanged) {
+        const tacticsChanged = !!(pendingTactics && !tacticsEqual(pendingTactics, teamTactics[1]));
+        if (tacticsChanged) applyUserTactics(pendingTactics, true);
+        if (pendingSubs.length || formationChanged || tacticsChanged) {
             matchMessage = 'ÁREA TÉCNICA: MUDANÇAS APLICADAS!';
             messageTimer = Math.max(messageTimer, 110);
         }
@@ -209,6 +216,19 @@ function renderTechnicalArea() {
         : 'JOGO RODANDO · CPU ASSUMIU SEU TIME';
     document.getElementById('technical-team').innerText = myTeamData ? myTeamData.name : '';
 
+    const teamTabEl = document.getElementById('technical-team-tab');
+    const tacticsTabEl = document.getElementById('technical-tactics-tab');
+    const teamTabBtn = document.getElementById('btn-technical-tab-team');
+    const tacticsTabBtn = document.getElementById('btn-technical-tab-tactics');
+    if (teamTabEl) teamTabEl.style.display = technicalTab === 'TEAM' ? 'flex' : 'none';
+    if (tacticsTabEl) tacticsTabEl.style.display = technicalTab === 'TACTICS' ? 'flex' : 'none';
+    if (teamTabBtn) teamTabBtn.classList.toggle('active', technicalTab === 'TEAM');
+    if (tacticsTabBtn) tacticsTabBtn.classList.toggle('active', technicalTab === 'TACTICS');
+    if (technicalTab === 'TACTICS' && technicalPendingTactics) {
+        renderTacticsEditor(document.getElementById('technical-tactics'),
+            technicalPendingTactics, () => renderTechnicalPending());
+    }
+
     formationEl.innerHTML = '';
     ['4-4-2', '4-3-3', '4-2-4', '4-5-1', '5-4-1', '3-5-2', '3-4-3'].forEach(form => {
         const btn = document.createElement('button');
@@ -225,6 +245,9 @@ function renderTechnicalArea() {
     technicalPendingSubs.forEach((sub, i) => {
         changes.push(`Sai ${sub.outPlayer.pname} · entra ${sub.incoming.name} (cancelar ${i + 1})`);
     });
+    if (technicalPendingTactics && !tacticsEqual(technicalPendingTactics, teamTactics[1])) {
+        changes.push(`Tática → ${tacticSummary(technicalPendingTactics)}`);
+    }
     pendingEl.innerHTML = '';
     const pendingTitle = document.createElement('div');
     pendingTitle.className = 'technical-pending-title';
@@ -244,6 +267,12 @@ function renderTechnicalArea() {
         const line = document.createElement('div');
         line.className = 'technical-pending-line static';
         line.innerText = `Esquema ${playerFormation} → ${technicalPendingFormation}`;
+        pendingEl.appendChild(line);
+    }
+    if (technicalPendingTactics && !tacticsEqual(technicalPendingTactics, teamTactics[1])) {
+        const line = document.createElement('div');
+        line.className = 'technical-pending-line static';
+        line.innerText = `Tática → ${tacticSummary(technicalPendingTactics)}`;
         pendingEl.appendChild(line);
     }
 
@@ -314,3 +343,47 @@ if (technicalPauseEl) technicalPauseEl.addEventListener('click', () => {
     closeTechnicalArea(true);
     pauseGame();
 });
+
+const technicalTabTeamBtn = document.getElementById('btn-technical-tab-team');
+if (technicalTabTeamBtn) technicalTabTeamBtn.addEventListener('click', () => {
+    technicalTab = 'TEAM'; renderTechnicalArea();
+});
+const technicalTabTacticsBtn = document.getElementById('btn-technical-tab-tactics');
+if (technicalTabTacticsBtn) technicalTabTacticsBtn.addEventListener('click', () => {
+    technicalTab = 'TACTICS'; renderTechnicalArea();
+});
+// Redesenha só a faixa de pendentes (usado ao mexer nos sliders de tática,
+// sem reconstruir o editor no meio do arrasto).
+function renderTechnicalPending() {
+    if (!technicalAreaOpen) return;
+    const pendingEl = document.getElementById('technical-pending');
+    if (!pendingEl) return;
+    const hasChanges = technicalPendingFormation !== playerFormation ||
+        technicalPendingSubs.length > 0 ||
+        (technicalPendingTactics && !tacticsEqual(technicalPendingTactics, teamTactics[1]));
+    pendingEl.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'technical-pending-title';
+    title.innerText = hasChanges ? 'PENDENTE — VALE AO FECHAR:' : 'SEM MUDANÇAS PENDENTES';
+    pendingEl.appendChild(title);
+    technicalPendingSubs.forEach((sub, i) => {
+        const line = document.createElement('button');
+        line.className = 'technical-pending-line';
+        line.innerText = `✕ Sai ${sub.outPlayer.pname} · entra ${sub.incoming.name}`;
+        line.title = 'Cancelar esta substituição pendente';
+        line.addEventListener('click', () => cancelTechnicalSubstitution(i));
+        pendingEl.appendChild(line);
+    });
+    if (technicalPendingFormation !== playerFormation) {
+        const line = document.createElement('div');
+        line.className = 'technical-pending-line static';
+        line.innerText = `Esquema ${playerFormation} → ${technicalPendingFormation}`;
+        pendingEl.appendChild(line);
+    }
+    if (technicalPendingTactics && !tacticsEqual(technicalPendingTactics, teamTactics[1])) {
+        const line = document.createElement('div');
+        line.className = 'technical-pending-line static';
+        line.innerText = `Tática → ${tacticSummary(technicalPendingTactics)}`;
+        pendingEl.appendChild(line);
+    }
+}

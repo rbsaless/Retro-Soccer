@@ -22,12 +22,14 @@ function speedFromAttrs(attrs, overall) {
 // marcação em cima, abertura do companheiro, atributos do jogador, dificuldade),
 // e a ação com maior nota é a escolhida. Isso deixa as ações competindo entre
 // si a cada instante, em vez de o bot seguir sempre a mesma ordem de decisão.
+function mateDistToGoalCross(mate, enemyGoalX) { return Math.abs(enemyGoalX - mate.x); }
 function evaluateAttackOptions(player, nearestOppDist) {
     const enemyGoalX = (player.teamId === teamDefendingLeft) ? FIELD_RIGHT : FIELD_LEFT;
     const distToGoal = Math.abs(enemyGoalX - player.x);
 
     const diff = cpuDifficultyFor(player);
     const diffShot = diff.shotChance;
+    const tac = tacticsForPlayer(player); // tática do time (estilo+mentalidade+ajustes)
 
     if (nearestOppDist == null) {
         nearestOppDist = Infinity;
@@ -65,6 +67,11 @@ function evaluateAttackOptions(player, nearestOppDist) {
         // pra subir junto e oferecer opção. Só perde força sob pressão real
         // (marcador colado) ou já perto do gol, onde é hora de decidir.
         let holdScore = 0.72 + clamp(nearestOppDist - 70, -70, 180) * 0.0016 + dri * 0.002;
+        // Tática: posse/ritmo baixo segura e toca curto; ritmo alto e
+        // contra-ataque soltam a bola rápido pra frente.
+        holdScore += (tac.style === 'POSSE' ? 0.16 : 0) - tac.tempoN * 0.14
+            - (tac.style === 'CONTRA' && tac.counterActive ? 0.30 : 0)
+            - (tac.style === 'RETRANCA' ? 0.10 : 0);
         if (laneOpen && distToGoal < 460) holdScore += 0.22; // pista livre: entra com a bola
         if (nearestOppDist < tightSpace + 25) holdScore -= 0.38;
         holdScore -= (300 - Math.min(distToGoal, 300)) * 0.0002;
@@ -80,6 +87,8 @@ function evaluateAttackOptions(player, nearestOppDist) {
         // cruzar/tocar pra quem chega de frente pro gol.
         const centrality = 1 - Math.min(1, Math.abs(player.y - FIELD_MID_Y) / 520);
         let shootScore = (0.15 + roleBonus + rangeFactor * 0.45 + chu * 0.003) * (0.5 + 0.5 * centrality) * diffShot;
+        shootScore += tac.m * 0.045 + tac.tempoN * 0.03
+            - (tac.style === 'PONTAS' && centrality < 0.45 ? 0.16 : 0); // pontas: cruza, não chuta sem ângulo
         if (distToGoal > 300 && laneOpen && nearestOppDist > 80) shootScore -= 0.18; // dá pra chegar mais perto
         if (!laneOpen && distToGoal > 220 && chu >= 75) shootScore += 0.12; // área povoada: chute de fora
         options.push({
@@ -119,22 +128,34 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 const px = player.x + segDx * t, py = player.y + segDy * t;
                 laneClearance = Math.min(laneClearance, Math.hypot(o.x - px, o.y - py));
             });
-            let mateScore = forward * 1.5 + openness * 0.35 - dist * 0.10 + Math.min(160, laneClearance) * 0.5;
+            // Ritmo baixo: passe curto e seguro vale mais; ritmo alto:
+            // passe pra frente/direto vale mais, mesmo mais longo.
+            let mateScore = forward * (0.75 + tac.tempoN * 1.5) + openness * (0.35 - tac.tempoN * 0.08)
+                - dist * (0.20 - tac.tempoN * 0.14) + Math.min(160, laneClearance) * (0.5 - tac.tempoN * 0.15);
+            if (tac.style === 'POSSE' && dist < 300) mateScore += 240; // toque curto, recicla a posse
+            if (tac.tempo < 45 && dist > 330) mateScore -= (dist - 330) * 1.15; // ritmo baixo não rifa passe longo
+            if (tac.style === 'CONTRA' && forward > 120) mateScore += tac.counterActive ? 220 : 110;
+            if (tac.style === 'PONTAS' && Math.abs(p.y - FIELD_MID_Y) > 430) mateScore += 150; // abre nas pontas
+            if (tac.style === 'PONTAS' && Math.abs(player.y - FIELD_MID_Y) > 430 &&
+                Math.abs(p.y - FIELD_MID_Y) < 260 && mateDistToGoalCross(p, enemyGoalX) < 520) mateScore += 170; // cruzamento pra área
             if (laneClearance < 50) mateScore -= 280;
             if (forward < -60) mateScore += forward * 0.8; // recuar só em último caso
             // Objetividade: passe que coloca o companheiro no terço final ou
             // nas costas da defesa vale mais; virada de jogo pro lado livre
             // também, quando o lado da bola está congestionado.
             const mateDistToGoal = Math.abs(enemyGoalX - p.x);
-            if (mateDistToGoal < FIELD_W / 3 && forward > 40) mateScore += 130;
-            if (forward > 150 && openness > 110) mateScore += 110; // bola enfiada no espaço
+            const directBonus = 0.35 + tac.tempo / 100 * 1.1; // ritmo baixo não força a enfiada
+            if (mateDistToGoal < FIELD_W / 3 && forward > 40) mateScore += 130 * directBonus;
+            if (forward > 150 && openness > 110) mateScore += 110 * directBonus; // bola enfiada no espaço
             if (Math.abs(p.y - player.y) > 330 && openness > 130) mateScore += 70; // virada de jogo
             mateScore += (Math.random() * 2 - 1) * diff.decisionNoise * 260;
             if (mateScore > bestMateScore) { bestMateScore = mateScore; bestMate = p; }
         }
     });
     if (bestMate) {
-        let passScore = 0.25 + clamp(bestMateScore / 400, -0.3, 0.5) + pas * 0.002;
+        let passScore = 0.25 + clamp(bestMateScore / 400, -0.3, 0.5) + pas * 0.002
+            + (tac.style === 'POSSE' ? 0.14 : 0) + tac.tempoN * 0.05
+            + (tac.style === 'CONTRA' && tac.counterActive ? 0.16 : 0);
         // Tocar a bola é a regra, mas sem forçar: se a melhor opção está
         // longe demais e não há pressão, espera o apoio encurtar.
         const bestMateDist = Math.hypot(bestMate.x - player.x, bestMate.y - player.y);
@@ -146,7 +167,7 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 // Força proporcional à distância e antecipação do movimento de
                 // quem recebe: passe curto sai macio, passe longo chega firme.
                 const d = Math.hypot(bestMate.x - player.x, bestMate.y - player.y);
-                const power = clamp(d * 0.045, 8, 16);
+                const power = clamp(d * 0.045 * (1 + tac.tempoN * 0.22), 7, 18);
                 const lead = clamp(d / power, 6, 26) * (0.35 + diff.anticipation * 0.65);
                 let tx = bestMate.x + bestMate.vx * lead, ty = bestMate.y + bestMate.vy * lead;
                 // Erro de passe: PAS baixo e marcador colado espalham a bola.
@@ -159,9 +180,26 @@ function evaluateAttackOptions(player, nearestOppDist) {
     }
 
     // ---- CHUTÃO: última opção, quando nada melhor se destacou ----
+    const ownThird = (player.x - FIELD_MID_X) * player.attackDir < -FIELD_W / 6;
     options.push({
-        type: 'CLEAR', score: 0.05,
-        build: () => ({ tx: player.x + player.attackDir * 300, ty: player.y, power: 12, loft: 3 })
+        type: 'CLEAR',
+        // Retranca/mentalidade defensiva no próprio campo: chutão pra frente.
+        score: 0.05 + (ownThird ? 0.10 : 0) + (tac.style === 'RETRANCA' ? 0.30 : 0)
+            - tac.m * 0.06 + (tac.lineN < -0.4 && ownThird ? 0.12 : 0),
+        build: () => {
+            // Mira o atacante mais adiantado (saída da retranca/contra-ataque).
+            let outlet = null, outletScore = -Infinity;
+            allPlayers.forEach(p => {
+                if (p.teamId === player.teamId && p !== player && p.role !== 'GK') {
+                    const sc = (p.x - player.x) * player.attackDir - Math.abs(p.y - FIELD_MID_Y) * 0.2;
+                    if (sc > outletScore) { outletScore = sc; outlet = p; }
+                }
+            });
+            if (outlet && (tac.style === 'RETRANCA' || tac.style === 'CONTRA')) {
+                return { tx: outlet.x + player.attackDir * 120, ty: outlet.y, power: 16, loft: 4, mate: outlet };
+            }
+            return { tx: player.x + player.attackDir * 340, ty: player.y, power: 14, loft: 3.5 };
+        }
     });
 
     // Features pro cérebro treinado por reforço (rl-brain.js) escolher a ação —
@@ -345,7 +383,8 @@ class Player {
             else if (this.passKeyWasDown) { this.tryToKickBall('pass'); this.passKeyWasDown = false; }
         } else {
             const diff = cpuDifficultyFor(this);
-            const diffPress = diff.pressMod;
+            const tac = tacticsForPlayer(this);
+            const diffPress = diff.pressMod * (0.72 + tac.press / 100 * 0.55);
             moveSpeed *= diff.speedMod; // velocidade quase igual: dificuldade é inteligência
 
             let targetX = this.baseX, targetY = this.baseY;
@@ -356,14 +395,23 @@ class Player {
             // todo mundo e fraco, então o time ficava pra trás da jogada.
             const roleShift = { DEF: 0.30, CDM: 0.38, MID: 0.45, FWD: 0.52 }[this.role] || 0.4;
             let blockShiftX = (ball.x - FIELD_MID_X) * roleShift * (0.72 + diff.supportQuality * 0.28);
-            blockShiftX += (teamHasPossession ? 250 : 40) * this.attackDir;
+            // Linha de defesa: sobe/desce o bloco inteiro (mais nos de trás).
+            const lineRole = { DEF: 300, CDM: 230, MID: 165, FWD: 95 }[this.role] || 160;
+            blockShiftX += this.attackDir * tac.lineN * lineRole;
+            blockShiftX += (teamHasPossession
+                ? 190 + tac.m * 35 + tac.tempoN * 45 + (tac.style === 'CONTRA' && tac.counterActive ? 130 : 0)
+                : 40 + tac.pressN * 130 + tac.lineN * 60) * this.attackDir;
             targetX += blockShiftX;
             // Compactação lateral: o time inteiro inclina pro lado da bola,
             // mas quem joga aberto mantém a largura do campo.
             const sideSign = Math.sign(this.baseY - FIELD_MID_Y);
             const isWide = Math.abs(this.baseY - FIELD_MID_Y) > 400;
-            const compactY = { DEF: 0.35, CDM: 0.30, MID: 0.22, FWD: 0.15 }[this.role] || 0.25;
-            targetY = lerp(this.baseY, ball.y, isWide ? compactY * 0.45 : compactY);
+            const compactBase = { DEF: 0.35, CDM: 0.30, MID: 0.22, FWD: 0.15 }[this.role] || 0.25;
+            // Largura: time aberto mantém as pontas; fechado/posse compacta.
+            const widthBaseY = FIELD_MID_Y + (this.baseY - FIELD_MID_Y) * (0.58 + tac.width / 100 * 0.78);
+            const compactY = clamp(compactBase * (1.25 - tac.width / 100 * 0.75)
+                + (tac.style === 'POSSE' ? 0.10 : 0), 0.04, 0.62);
+            targetY = lerp(widthBaseY, ball.y, isWide ? compactY * 0.45 : compactY);
 
             const goalX = (this.teamId === teamDefendingLeft) ? FIELD_LEFT : FIELD_RIGHT;
             const enemyGoalX = (this.teamId === teamDefendingLeft) ? FIELD_RIGHT : FIELD_LEFT;
@@ -406,27 +454,52 @@ class Player {
                     // passa por fora (overlap) quando a bola está no ataque.
                     let spotX = null, spotY = null, spotWeight = 0;
                     const ballInAttack = (ball.x - FIELD_MID_X) * this.attackDir > -200;
+                    const supportReach = 1 + tac.tempoN * 0.35
+                        + (tac.style === 'CONTRA' && tac.counterActive ? 0.55 : 0)
+                        - (tac.style === 'POSSE' ? 0.22 : 0);
                     if (this.role === 'FWD') {
-                        spotX = carrier.x + this.attackDir * 220;
-                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 175 : (carrier.y > FIELD_MID_Y ? -150 : 150));
+                        spotX = carrier.x + this.attackDir * 220 * supportReach;
+                        spotY = carrier.y + (sideSign !== 0 ? sideSign * (175 + tac.widthN * 90) : (carrier.y > FIELD_MID_Y ? -150 : 150));
                         spotWeight = 0.62;
                     } else if (this.role === 'MID') {
-                        spotX = carrier.x + this.attackDir * 95;
-                        spotY = carrier.y + (sideSign !== 0 ? sideSign * 215 : (carrier.y > FIELD_MID_Y ? -200 : 200));
+                        spotX = carrier.x + this.attackDir * 95 * supportReach;
+                        spotY = carrier.y + (sideSign !== 0 ? sideSign * (215 + tac.widthN * 110) : (carrier.y > FIELD_MID_Y ? -200 : 200));
                         spotWeight = 0.55;
                     } else if (this.role === 'CDM') {
-                        spotX = carrier.x - this.attackDir * 175;
+                        spotX = carrier.x - this.attackDir * (175 - tac.m * 28);
                         spotY = lerp(carrier.y, FIELD_MID_Y, 0.45);
                         spotWeight = 0.45;
                     } else if (this.role === 'DEF' && isWide && ballInAttack) {
-                        spotX = carrier.x + this.attackDir * 145;
-                        spotY = this.baseY;
-                        spotWeight = 0.42;
+                        // Lateral passa por fora; nas pontas/largura alta, vai à linha de fundo.
+                        spotX = carrier.x + this.attackDir * (145 + (tac.style === 'PONTAS' ? 150 : 0) + tac.widthN * 70);
+                        spotY = FIELD_MID_Y + (this.baseY - FIELD_MID_Y) * (0.75 + tac.width / 100 * 0.45);
+                        spotWeight = tac.style === 'PONTAS' ? 0.62 : 0.42;
                     } else if (this.role === 'DEF') {
-                        // Zagueiro sobe a linha atrás da jogada, sem passar dela.
-                        spotX = ball.x - this.attackDir * 460;
+                        // Zagueiro sobe a linha atrás da jogada conforme a linha escolhida.
+                        spotX = ball.x - this.attackDir * (460 - tac.lineN * 190);
                         spotY = lerp(this.baseY, ball.y, 0.4);
                         spotWeight = 0.4;
+                    }
+                    // Jogadores na área: com a bola no terço final, os mais
+                    // adiantados (até o número escolhido) atacam a área.
+                    const ballProgress = ((ball.x - FIELD_LEFT) / FIELD_W) * (this.attackDir === 1 ? 1 : -1)
+                        + (this.attackDir === 1 ? 0 : 1);
+                    if (ballProgress > 0.58 && this.role !== 'GK') {
+                        const boxCandidates = allPlayers
+                            .filter(t => t.teamId === this.teamId && t.role !== 'GK' && t !== carrier)
+                            .sort((a, b) => {
+                                const rank = r => ({ FWD: 0, MID: 1, CDM: 2, DEF: 3 }[r] ?? 4);
+                                return rank(a.role) - rank(b.role) || Math.abs(b.baseY - FIELD_MID_Y) - Math.abs(a.baseY - FIELD_MID_Y);
+                            });
+                        const boxIndex = boxCandidates.indexOf(this);
+                        if (boxIndex !== -1 && boxIndex < tac.box) {
+                            const enemyGoal = (this.teamId === teamDefendingLeft) ? FIELD_RIGHT : FIELD_LEFT;
+                            const offsets = [[150, 0], [230, -150], [230, 150], [330, -70], [330, 70], [430, 0]];
+                            const off = offsets[boxIndex % offsets.length];
+                            spotX = enemyGoal - this.attackDir * off[0];
+                            spotY = FIELD_MID_Y + off[1] + (sideSign * 24);
+                            spotWeight = 0.78;
+                        }
                     }
                     if (spotX !== null) {
                         const w = clamp(spotWeight * diff.supportQuality, 0.08, 0.9);
@@ -450,19 +523,28 @@ class Player {
                     moveSpeed *= 1.28;
                 } else if (ball.owner && ball.owner.teamId !== this.teamId) {
                     if (this === closestToBall[this.teamId]) {
-                        // Pressão: o mais perto vai no portador, cortando a
-                        // trajetória dele conforme a antecipação do nível.
-                        targetX = ball.x + ball.owner.vx * diff.anticipation * 9;
-                        targetY = ball.y + ball.owner.vy * diff.anticipation * 9;
-                        moveSpeed *= (1.08 + diffPress * 0.08);
-                    } else if (this.role === 'DEF' || this.role === 'CDM') {
+                        // Pressão: intensidade alta sufoca o portador em
+                        // qualquer lugar; baixa espera contido, do lado do
+                        // próprio gol, e só morde perto da área.
+                        const ballInOppHalf = (ball.x - FIELD_MID_X) * this.attackDir > 0;
+                        if (tac.press < 38 && ballInOppHalf && this.role !== 'FWD') {
+                            targetX = lerp(ball.x, goalX, 0.30);
+                            targetY = lerp(ball.y, FIELD_MID_Y, 0.30);
+                            moveSpeed *= 0.92;
+                        } else {
+                            targetX = ball.x + ball.owner.vx * diff.anticipation * 9;
+                            targetY = ball.y + ball.owner.vy * diff.anticipation * 9;
+                            moveSpeed *= (1.02 + diffPress * 0.11);
+                        }
+                    } else if (this.role === 'DEF' || this.role === 'CDM' ||
+                        (tac.press >= 72 && this.role === 'MID')) {
                         // Marcação homem a homem (P4): cada volante/zagueiro pega
                         // um adversário e fica do lado do gol dele. Reatribui a
                         // cada 30 quadros, só quem está a até 300px da posição.
                         this.markTimer = (this.markTimer || 0) - 1;
                         if (this.markTimer <= 0) {
                             this.markTimer = Math.max(8, diff.reactionFrames);
-                            let bestMark = null, bestMarkDist = diff.markRange;
+                            let bestMark = null, bestMarkDist = diff.markRange * (0.72 + tac.press / 100 * 0.55);
                             allPlayers.forEach(o => {
                                 if (o.teamId === this.teamId || o.role === 'GK' || o === ball.owner) return;
                                 const d = Math.hypot(o.x - this.baseX, o.y - this.baseY);
@@ -476,15 +558,16 @@ class Player {
                         const matesByDist = allPlayers
                             .filter(t => t.teamId === this.teamId && t.role !== 'GK')
                             .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y));
-                        if (diff.secondMan && matesByDist[1] === this) {
-                            targetX = ball.x - this.attackDir * diff.secondManGap;
+                        if ((diff.secondMan || tac.press >= 75) && matesByDist[1] === this) {
+                            targetX = ball.x - this.attackDir * diff.secondManGap * (1.25 - tac.press / 100 * 0.5);
                             targetY = lerp(ball.y, FIELD_MID_Y, 0.25);
                             moveSpeed *= 1.08;
                         } else if (this.markTarget) {
-                            targetX = lerp(targetX, this.markTarget.x - this.attackDir * diff.markGap, diff.markTightness);
-                            targetY = lerp(targetY, this.markTarget.y, diff.markTightness);
+                            const tight = clamp(diff.markTightness * (0.75 + tac.press / 100 * 0.5), 0.15, 1);
+                            targetX = lerp(targetX, this.markTarget.x - this.attackDir * diff.markGap, tight);
+                            targetY = lerp(targetY, this.markTarget.y, tight);
                         } else {
-                            const coverX = lerp(ball.x, goalX, 0.38);
+                            const coverX = lerp(ball.x, goalX, clamp(0.38 - tac.lineN * 0.13, 0.18, 0.58));
                             const coverY = lerp(ball.y, FIELD_MID_Y, 0.35);
                             const cw = clamp(0.45 * diff.coverQuality, 0.12, 0.72);
                             targetX = lerp(targetX, coverX, cw);
@@ -525,7 +608,8 @@ class Player {
                 
                 targetX = clamp(this.x + Math.cos(bestAng) * 120, FIELD_LEFT + 15, FIELD_RIGHT - 15);
                 targetY = clamp(this.y + Math.sin(bestAng) * 120, FIELD_TOP + 20, FIELD_BOTTOM - 20);
-                moveSpeed *= 1.05;
+                moveSpeed *= 1.05 + tac.tempoN * 0.07
+                    + (tac.style === 'CONTRA' && tac.counterActive ? 0.16 : 0);
             }
 
             if (ball.gkHands && ball.owner && ball.owner.teamId !== this.teamId && this.role !== 'GK') {
@@ -568,7 +652,7 @@ class Player {
                     this.dribbleTimer--;
                     // Tempo de reação: CPU de nível baixo demora mais para
                     // reavaliar a jogada; a de nível alto decide quase já.
-                    this.decisionCooldown = Math.max(2, Math.round(diff.reactionFrames * 0.45));
+                    this.decisionCooldown = Math.max(2, Math.round(diff.reactionFrames * 0.45 * (1 - tac.tempoN * 0.35)));
                 } else {
                     this.tryToKickBall('ai');
                 }
@@ -737,9 +821,9 @@ class Player {
             const result = best.build();
             tx = result.tx; ty = result.ty; power = result.power; loft = result.loft;
 
-            if (best.type !== 'PASS') ball.intendedReceiver = null;
+            if (!result.mate) ball.intendedReceiver = null;
+            if (result.mate) ball.intendedReceiver = result.mate;
             if (best.type === 'PASS' && result.mate) {
-                ball.intendedReceiver = result.mate;
                 // Tocou e passou: continua correndo pra receber de volta
                 // mais à frente (tabela), em vez de parar onde soltou a bola.
                 this.makingRun = true;

@@ -27,6 +27,7 @@ let extraTimePlayed = false;
 let preMatchConfirm = null;
 let preMatchBack = null;
 let preMatchSelection = { halfDuration: 120, drawMode: 'DRAW', extraDuration: 60 };
+let preMatchTactics = null; // rascunho da aba Táticas do pré-jogo
 
 function effectiveDrawModeForContext(storedMode, context) {
     const mode = DRAW_MODES.indexOf(storedMode) !== -1 ? storedMode : 'DRAW';
@@ -45,10 +46,12 @@ function openPreMatchSettings(context, onConfirm, onBack) {
         extraDuration: EXTRA_DURATION_OPTIONS.indexOf(GAME_SETTINGS.extraDuration) !== -1
             ? GAME_SETTINGS.extraDuration : 60
     };
+    preMatchTactics = cloneTactics(userTactics);
     const el = document.getElementById('prematch-settings');
     if (el) el.style.display = 'flex';
     matchState = 'PREMATCH';
     renderPreMatchSettings();
+    renderTacticsEditor(document.getElementById('prematch-tactics'), preMatchTactics, null);
 }
 
 function renderPreMatchSettings() {
@@ -85,6 +88,8 @@ function confirmPreMatchSettings() {
     GAME_SETTINGS.halfDuration = HALF_DURATION;
     if (!matchContext.knockout && matchContext.kind === 'FRIENDLY') GAME_SETTINGS.drawMode = matchDrawMode;
     GAME_SETTINGS.extraDuration = matchExtraDuration;
+    // Tática inicial montada na aba Táticas do pré-jogo (persistida).
+    if (preMatchTactics) applyUserTactics(preMatchTactics, true);
     saveGameSettings();
     if (typeof refreshMenuSettings === 'function') refreshMenuSettings();
     const el = document.getElementById('prematch-settings');

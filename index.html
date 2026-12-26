@@ -26,7 +26,7 @@
                     <button id="btn-menu-trailer" class="menu-btn menu-btn-alt">🎬 VER TRAILER</button>
                     <button id="btn-about" class="menu-btn menu-btn-alt">SOBRE O JOGO</button>
                 </div>
-                <div class="menu-footer menu-footer-v2">SETAS mover · S passe · D chute (segure p/ força) · E correr · A lançamento/carrinho · ESC pausa · T área técnica</div>
+                <div class="menu-footer menu-footer-v2">SETAS mover · S passe · D chute (segure p/ força) · E correr · A lançamento/carrinho · ESC pausa · T área técnica · Q/W mentalidade</div>
             </section>
             <aside class="menu-showcase" aria-label="Jogador em destaque">
                 <div class="menu-showcase-kicker">★ EM DESTAQUE ★</div>
@@ -54,7 +54,8 @@
             <div><b>E</b><span>correr</span></div>
             <div><b>A</b><span>lançamento (com a bola) / carrinho (sem a bola)</span></div>
             <div><b>ESC ou P</b><span>pausar o jogo de verdade</span></div>
-            <div><b>T</b><span>área técnica — o jogo continua; substituições e esquema valem ao fechar</span></div>
+            <div><b>T</b><span>área técnica — o jogo continua; substituições, esquema e tática valem ao fechar</span></div>
+            <div><b>Q / W</b><span>mentalidade mais defensiva / mais ofensiva, sem abrir painel</span></div>
             <div><b>ESPAÇO</b><span>pular o replay do gol</span></div>
             <div><b>PÊNALTIS</b><span>setas escolhem o canto do chute ou do pulo do goleiro; D/Espaço/Enter confirma</span></div>
             <div><b>Ç / L</b><span>trocar a música do menu</span></div>
@@ -177,6 +178,8 @@
                     <button class="prematch-btn prematch-extra-btn" data-extra="120">2 MIN</button>
                 </div>
             </div>
+            <div class="prematch-tactics-head">TÁTICAS DO SEU TIME<small>a mesma aba da Área Técnica — estilo, mentalidade e ajustes</small></div>
+            <div id="prematch-tactics"></div>
         </div>
         <div class="menu-buttons prematch-actions">
             <button id="btn-prematch-confirm" class="menu-btn">▶ COMEÇAR PARTIDA</button>
@@ -340,10 +343,19 @@
             </div>
             <button id="btn-technical-close" class="technical-close" title="Fechar e aplicar (T)">✕</button>
         </div>
-        <div class="technical-section-title">ESQUEMA</div>
-        <div id="technical-formations" class="technical-formations"></div>
+        <div class="technical-tabs">
+            <button id="btn-technical-tab-team" class="technical-tab-btn active">TIME</button>
+            <button id="btn-technical-tab-tactics" class="technical-tab-btn">TÁTICAS</button>
+        </div>
+        <div id="technical-team-tab" class="technical-tab-body">
+            <div class="technical-section-title">ESQUEMA</div>
+            <div id="technical-formations" class="technical-formations"></div>
+            <div id="technical-list" class="technical-list"></div>
+        </div>
+        <div id="technical-tactics-tab" class="technical-tab-body" style="display: none;">
+            <div id="technical-tactics"></div>
+        </div>
         <div id="technical-pending" class="technical-pending"></div>
-        <div id="technical-list" class="technical-list"></div>
         <div class="technical-actions">
             <button id="btn-technical-apply" class="menu-btn">FECHAR E APLICAR</button>
             <button id="btn-technical-discard" class="menu-btn menu-btn-alt">DESCARTAR</button>
@@ -394,6 +406,7 @@
 <script src="js/match.js"></script>
 <script src="js/lineup.js"></script>
 <script src="js/technical-area.js"></script>
+<script src="js/tactics.js"></script>
 <script src="js/rl-weights.js"></script>
 <script src="js/rl-brain.js"></script>
 <script src="js/player.js"></script>
