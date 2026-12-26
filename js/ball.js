@@ -109,6 +109,7 @@ function registerGoal(scoringTeam, side) {
     if (scoringTeam === 1) { scoreMyTeam++; matchMessage = `GOOOOAL! ${myTeamData.name}!`; }
     else { scoreOppTeam++; matchMessage = `GOOOOAL! ${oppTeamData.name}!`; }
     messageTimer = 150;
+    lastGoalTeam = scoringTeam; lastGoalTimer = 240; // placar destaca quem fez o gol
 
     // Posiciona os jogadores do time que marcou em roda de comemoração e solta
     // o confete — animação definida em animacao.js (celebrateGoal), reaproveitada
@@ -121,6 +122,7 @@ function registerGoal(scoringTeam, side) {
     kickoffTeam = scoringTeam === 1 ? 2 : 1;
 
     setTimeout(() => {
+        if (matchState !== 'PLAYING') return; // trailer: não teleporta a cena
         resetPositionsForKickoff();
         isGoalScored = false;
         celebrationTeamId = null;
@@ -141,5 +143,8 @@ function assignBallOwner(player) {
     // ~0,5s e o portador era forçado a se livrar da bola quase ao recebê-la.)
     const dri = (player.attrs && player.attrs.DRI) || 55;
     player.dribbleTimer = Math.round(45 + (dri / 99) * 75 + Math.random() * 25);
-    player.decisionCooldown = ball.gkHands ? 50 : 16; // mãos: tempo de olhar e distribuir
+    // Tempo de reação da CPU ao receber a bola, conforme a inteligência do
+    // nível (humano e CPU vs CPU mantêm o padrão).
+    const react = (typeof cpuDifficultyFor === 'function') ? cpuDifficultyFor(player).reactionFrames : 16;
+    player.decisionCooldown = ball.gkHands ? Math.max(28, react + 22) : Math.max(5, react);
 }

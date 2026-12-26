@@ -47,53 +47,123 @@ function pixelText(text, x, y, size, color, align) {
     ctx.fillText(text, x, y);
 }
 
-function drawScreenHUD() {
-    const boxH = 82;
-    ctx.fillStyle = 'rgba(8,8,20,0.55)';
-    ctx.fillRect(0, 0, 300, boxH);
-    ctx.fillRect(canvas.width - 300, 0, 300, boxH);
-    ctx.fillRect(canvas.width / 2 - 90, 6, 180, 40);
+// Abreviação de transmissão (3 letras) a partir do nome do time.
+function teamAbbr(team) {
+    const special = {
+        'AFRICA DO SUL': 'AFS', 'COREIA DO SUL': 'COR', 'COSTA DO MARFIM': 'CDM',
+        'NOVA ZELANDIA': 'NZL', 'ARABIA SAUDITA': 'ARA', 'CABO VERDE': 'CBV',
+        'RD CONGO': 'RDC', 'SAO PAULO': 'SAO', 'BOCA JUNIORS': 'BOC',
+        'RIVER PLATE': 'RIV', 'ATLETICO MINEIRO': 'CAM', 'ATLETICO PARANAENSE': 'CAP'
+    };
+    if (special[team.name]) return special[team.name];
+    return team.name.replace(/[^A-Z]/g, '').slice(0, 3);
+}
 
-    drawCrest(34, 22, 30, myTeamData);
-    pixelText(myTeamData.name, 58, 20, 11, HUD_PURPLE, 'left');
-    pixelText(`OVR ${myTeamData.overall}`, 58, 38, 8, getOverallColor(myTeamData.overall), 'left');
+// Relógio de transmissão: mapeia a duração real de cada tempo para 45
+// minutos de jogo (1º tempo 00:00-45:00, 2º tempo 45:00-90:00).
+function broadcastClock() {
+    const halfLen = (typeof HALF_DURATION === 'number' && HALF_DURATION > 0) ? HALF_DURATION : 120;
+    const frac = clamp(1 - matchTimer / halfLen, 0, 1);
+    const totalSec = Math.floor(((currentHalf - 1) * 45 + frac * 45) * 60);
+    const mm = Math.floor(totalSec / 60), ss = totalSec % 60;
+    return `${mm < 10 ? '0' + mm : mm}:${ss < 10 ? '0' + ss : ss}`;
+}
 
-    pixelText(`${scoreMyTeam} - ${scoreOppTeam}`, canvas.width / 2, 26, 17, '#FFFFFF', 'center');
+function drawScoreBug() {
+    if (!myTeamData || !oppTeamData) return;
+    if (lastGoalTimer > 0) lastGoalTimer--;
 
-    const leftCards = teamCards[1] || { yellow: 0, red: 0 };
-    const rightCards = teamCards[2] || { yellow: 0, red: 0 };
-    for (let i = 0; i < leftCards.yellow; i++) {
-        ctx.fillStyle = '#FFD84D'; ctx.fillRect(120 + i * 10, 52, 7, 11);
-        ctx.strokeStyle = '#000'; ctx.strokeRect(120 + i * 10, 52, 7, 11);
-    }
-    for (let i = 0; i < leftCards.red; i++) {
-        ctx.fillStyle = '#FF3B3B'; ctx.fillRect(120 + i * 10, 66, 7, 11);
-        ctx.strokeStyle = '#000'; ctx.strokeRect(120 + i * 10, 66, 7, 11);
-    }
-    for (let i = 0; i < rightCards.yellow; i++) {
-        ctx.fillStyle = '#FFD84D'; ctx.fillRect(canvas.width - 120 - i * 10, 52, 7, 11);
-        ctx.strokeStyle = '#000'; ctx.strokeRect(canvas.width - 120 - i * 10, 52, 7, 11);
-    }
-    for (let i = 0; i < rightCards.red; i++) {
-        ctx.fillStyle = '#FF3B3B'; ctx.fillRect(canvas.width - 120 - i * 10, 66, 7, 11);
-        ctx.strokeStyle = '#000'; ctx.strokeRect(canvas.width - 120 - i * 10, 66, 7, 11);
-    }
+    const x = 14, y = 12, h = 46;
+    const segTeam = 92, segScore = 40, segClock = 104;
+    const w = segTeam * 2 + segScore * 2 + segClock;
+    const goalFlash = lastGoalTimer > 0 && Math.floor(lastGoalTimer / 12) % 2 === 0;
 
-    drawCrest(canvas.width - 34, 22, 30, oppTeamData);
-    pixelText(oppTeamData.name, canvas.width - 58, 20, 11, HUD_PURPLE, 'right');
-    pixelText(`OVR ${oppTeamData.overall}`, canvas.width - 58, 38, 8, getOverallColor(oppTeamData.overall), 'right');
-
-    let mins = Math.floor(matchTimer / 60), secs = Math.floor(matchTimer % 60);
-    const timeStr = (mins < 10 ? '0' + mins : mins) + ':' + (secs < 10 ? '0' + secs : secs);
     ctx.save();
-    ctx.translate(canvas.width - 250, 60);
-    ctx.fillStyle = '#FFEA00';
-    ctx.beginPath(); ctx.arc(0, 0, 11, 0.4, Math.PI * 1.85); ctx.fill();
-    ctx.fillStyle = '#6b3fd4';
-    ctx.beginPath(); ctx.arc(4, 0, 9, 0, Math.PI * 2); ctx.fill();
+    // Sombra + corpo do placar
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(x + 4, y + 5, w, h);
+    ctx.fillStyle = 'rgba(7,10,24,0.92)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+
+    const teams = [
+        { team: myTeamData, score: scoreMyTeam, id: 1, cards: teamCards[1] || { yellow: 0, red: 0 } },
+        { team: oppTeamData, score: scoreOppTeam, id: 2, cards: teamCards[2] || { yellow: 0, red: 0 } }
+    ];
+    let cx = x;
+    teams.forEach((entry, i) => {
+        const isGoalTeam = lastGoalTimer > 0 && lastGoalTeam === entry.id;
+        // Faixa com a cor do time
+        ctx.fillStyle = entry.team.shirt;
+        ctx.fillRect(cx, y, 8, h);
+        if (isGoalTeam && goalFlash) {
+            ctx.fillStyle = 'rgba(255,234,0,0.30)';
+            ctx.fillRect(cx, y, segTeam + segScore, h);
+        }
+        drawCrest(cx + 24, y + h / 2, 24, entry.team);
+        pixelText(teamAbbr(entry.team), cx + 44, y + 17, 13, '#FFFFFF', 'left');
+        pixelText(`OVR ${entry.team.overall}`, cx + 44, y + 34, 7, getOverallColor(entry.team.overall), 'left');
+        // Posse de bola
+        if (ball.owner && ball.owner.teamId === entry.id) {
+            ctx.fillStyle = '#FFEA00';
+            ctx.beginPath(); ctx.arc(cx + segTeam - 9, y + 11, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        cx += segTeam;
+        // Placar do time
+        ctx.fillStyle = isGoalTeam && goalFlash ? '#FFEA00' : 'rgba(255,255,255,0.12)';
+        ctx.fillRect(cx, y, segScore, h);
+        pixelText(String(entry.score), cx + segScore / 2, y + h / 2 + 1, 19,
+            isGoalTeam && goalFlash ? '#111111' : '#FFFFFF', 'center');
+        cx += segScore;
+        if (i === 0) {
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.fillRect(cx - 1, y + 8, 2, h - 16);
+        }
+    });
+
+    // Relógio + período
+    ctx.fillStyle = 'rgba(255,234,0,0.14)';
+    ctx.fillRect(cx, y, segClock, h);
+    pixelText(broadcastClock(), cx + segClock / 2, y + 17, 14, '#FFEA00', 'center');
+    pixelText(`${currentHalf}º TEMPO`, cx + segClock / 2, y + 35, 8, '#FFFFFF', 'center');
+
+    // Cartões embaixo do placar, alinhados a cada time
+    teams.forEach((entry, i) => {
+        const baseX = x + i * (segTeam + segScore) + 10;
+        let cardX = baseX;
+        for (let c = 0; c < entry.cards.yellow; c++) {
+            ctx.fillStyle = '#FFD84D'; ctx.fillRect(cardX, y + h + 5, 8, 12);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(cardX, y + h + 5, 8, 12);
+            cardX += 11;
+        }
+        for (let c = 0; c < entry.cards.red; c++) {
+            ctx.fillStyle = '#FF3B3B'; ctx.fillRect(cardX, y + h + 5, 8, 12);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(cardX, y + h + 5, 8, 12);
+            cardX += 11;
+        }
+    });
+
+    // Selo de gol
+    if (lastGoalTimer > 0) {
+        const scorer = lastGoalTeam === 1 ? myTeamData : oppTeamData;
+        const label = `GOL DO ${teamAbbr(scorer)}!`;
+        ctx.font = '11px "Press Start 2P"';
+        const labelW = ctx.measureText(label).width + 26;
+        const slide = clamp((240 - lastGoalTimer) / 18, 0, 1);
+        const tagX = x + (1 - slide) * -labelW;
+        ctx.fillStyle = goalFlash ? '#FFEA00' : '#111111';
+        ctx.fillRect(tagX, y + h + 22, labelW, 28);
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+        ctx.strokeRect(tagX, y + h + 22, labelW, 28);
+        pixelText(label, tagX + labelW / 2, y + h + 37, 11, goalFlash ? '#111111' : '#FFEA00', 'center');
+    }
     ctx.restore();
-    pixelText(timeStr, canvas.width - 210, 60, 15, '#FFFFFF', 'left');
-    pixelText(`${currentHalf}º TEMPO`, canvas.width - 210, 76, 8, HUD_PURPLE, 'left');
+}
+
+function drawScreenHUD() {
+    drawScoreBug();
 
     const mapW = 240, mapH = 130, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 4;
     ctx.fillStyle = 'rgba(55,75,110,0.75)';

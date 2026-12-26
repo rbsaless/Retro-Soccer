@@ -10,16 +10,54 @@
 <body>
 <div id="game-container">
 
-    <!-- Menu Principal -->
-    <div id="main-menu" class="overlay" style="display: none;">
+    <!-- Menu Principal: opções à esquerda, jogador grande à direita -->
+    <div id="main-menu" class="overlay main-menu-v2" style="display: none;">
         <div class="stadium-glow"></div>
-        <h1 class="menu-title">RETRO SOCCER<br><span class="subtitle">WORLD EDITION PRO</span></h1>
-        <div class="menu-buttons">
-            <button id="btn-start" class="menu-btn">INICIAR JOGO</button>
-            <button id="btn-championships" class="menu-btn">CAMPEONATOS</button>
-            <button id="btn-about" class="menu-btn menu-btn-alt">SOBRE O JOGO</button>
+        <div class="menu-layout">
+            <section class="menu-left">
+                <h1 class="menu-title menu-title-v2">RETRO SOCCER<br><span class="subtitle">WORLD EDITION PRO</span></h1>
+                <div class="menu-buttons menu-buttons-v2">
+                    <button id="btn-start" class="menu-btn">▶ INICIAR JOGO</button>
+                    <button id="btn-championships" class="menu-btn">🏆 CAMPEONATOS</button>
+                    <button id="btn-menu-difficulty" class="menu-btn menu-btn-alt">🧠 DIFICULDADE: <span id="menu-difficulty-value">MÉDIO</span></button>
+                    <button id="btn-menu-duration" class="menu-btn menu-btn-alt">⏱ DURAÇÃO: <span id="menu-duration-value">2 MIN / TEMPO</span></button>
+                    <button id="btn-menu-sound" class="menu-btn menu-btn-alt">🔊 SOM: <span id="menu-sound-value">LIGADO</span></button>
+                    <button id="btn-menu-controls" class="menu-btn menu-btn-alt">🎮 CONTROLES E AJUDA</button>
+                    <button id="btn-menu-trailer" class="menu-btn menu-btn-alt">🎬 VER TRAILER</button>
+                    <button id="btn-about" class="menu-btn menu-btn-alt">SOBRE O JOGO</button>
+                </div>
+                <div class="menu-footer menu-footer-v2">SETAS mover · S passe · D chute (segure p/ força) · E correr · A lançamento/carrinho · ESC pausa</div>
+            </section>
+            <aside class="menu-showcase" aria-label="Jogador em destaque">
+                <div class="menu-showcase-kicker">★ EM DESTAQUE ★</div>
+                <div class="menu-showcase-stage">
+                    <div class="menu-showcase-glow"></div>
+                    <div id="menu-showcase-player" class="menu-showcase-player"></div>
+                    <div class="menu-showcase-shadow"></div>
+                    <div id="menu-showcase-ball" class="menu-showcase-ball">⚽</div>
+                </div>
+                <div id="menu-showcase-team" class="menu-showcase-team">BRASIL</div>
+                <div id="menu-showcase-meta" class="menu-showcase-meta">SELEÇÃO · OVR --</div>
+                <div class="menu-showcase-progress"><div id="menu-showcase-progress-fill"></div></div>
+                <div class="menu-showcase-hint">novo uniforme a cada 30 segundos · clique no jogador para trocar agora</div>
+            </aside>
         </div>
-        <div class="menu-footer">SETAS mover · S passe · D chute (segure p/ força) · E correr</div>
+    </div>
+
+    <!-- Controles e ajuda -->
+    <div id="controls-help" class="overlay" style="display: none; z-index: 210;">
+        <h2 class="menu-title" style="font-size: 24px; margin-bottom: 22px;">CONTROLES</h2>
+        <div class="controls-card">
+            <div><b>SETAS</b><span>mover / dirigir o jogador</span></div>
+            <div><b>S</b><span>passe na direção das setas</span></div>
+            <div><b>D</b><span>chute — segure para carregar a força</span></div>
+            <div><b>E</b><span>correr</span></div>
+            <div><b>A</b><span>lançamento (com a bola) / carrinho (sem a bola)</span></div>
+            <div><b>ESC ou P</b><span>pausar · escalação e substituições na pausa</span></div>
+            <div><b>Ç / L</b><span>trocar a música do menu</span></div>
+            <p>A dificuldade muda a <b>inteligência</b> da CPU — reação, marcação, escolhas de passe/chute e posicionamento — e não só a velocidade.</p>
+        </div>
+        <button id="btn-controls-back" class="menu-btn" style="margin-top: 24px;">VOLTAR</button>
     </div>
 
     <!-- Seleção de Modo -->
@@ -36,10 +74,10 @@
     <div id="difficulty-selection" class="overlay" style="display: none;">
         <h2 class="menu-title" style="font-size: 26px;">DIFICULDADE</h2>
         <div class="menu-buttons">
-            <button class="menu-btn diff-btn" data-diff="FACIL" style="color: #2ecc71;">FÁCIL</button>
-            <button class="menu-btn diff-btn" data-diff="MEDIO" style="color: #f1c40f;">MÉDIO</button>
-            <button class="menu-btn diff-btn" data-diff="DIFICIL" style="color: #e67e22;">DIFÍCIL</button>
-            <button class="menu-btn diff-btn" data-diff="SUPER" style="color: #e74c3c;">SUPERDIFÍCIL</button>
+            <button class="menu-btn diff-btn" data-diff="FACIL" style="color: #2ecc71;">FÁCIL<small>CPU lenta para reagir, marca frouxo e erra mais</small></button>
+            <button class="menu-btn diff-btn" data-diff="MEDIO" style="color: #f1c40f;">MÉDIO<small>CPU organizada, marca e escolhe bem as jogadas</small></button>
+            <button class="menu-btn diff-btn" data-diff="DIFICIL" style="color: #e67e22;">DIFÍCIL<small>reage rápido, segundo homem na pressão e antecipa</small></button>
+            <button class="menu-btn diff-btn" data-diff="SUPER" style="color: #e74c3c;">SUPERDIFÍCIL<small>leitura de jogo de elite, quase sem erro de decisão</small></button>
             <button id="btn-diff-back" class="menu-btn menu-btn-alt">VOLTAR</button>
         </div>
     </div>

@@ -17,23 +17,23 @@
 // os dois times e a formação de cada lado.
 // ------------------------------------------------------
 const TRAILER_GOAL_FIXTURES = [
-    { team1: 'brazil',      team2: 'argentina',  form1: '4-3-3', form2: '4-4-2', goalActionDuration: 170, goalCelebrateDuration: 170, goalStyle: 'classic' },
-    { team1: 'spain',       team2: 'portugal',   form1: '4-3-3', form2: '4-2-4', goalActionDuration: 190, goalCelebrateDuration: 150, goalStyle: 'curved' },
-    { team1: 'fluminense',  team2: 'flamengo',   form1: '4-3-3', form2: '4-4-2', goalActionDuration: 160, goalCelebrateDuration: 180, goalStyle: 'counterattack' },
-    { team1: 'bocajuniors', team2: 'riverplate', form1: '4-3-3', form2: '4-4-2', goalActionDuration: 175, goalCelebrateDuration: 170, goalStyle: 'power' }
+    { team1: 'brazil',      team2: 'argentina',  form1: '4-3-3', form2: '4-4-2', goalActionDuration: 145, goalCelebrateDuration: 125, goalStyle: 'classic', headline: 'CLÁSSICO SUL-AMERICANO', sub: 'Brasil x Argentina' },
+    { team1: 'spain',       team2: 'portugal',   form1: '4-3-3', form2: '4-2-4', goalActionDuration: 155, goalCelebrateDuration: 120, goalStyle: 'curved', headline: 'GOL DE PLACA', sub: 'Espanha x Portugal' },
+    { team1: 'fluminense',  team2: 'flamengo',   form1: '4-3-3', form2: '4-4-2', goalActionDuration: 140, goalCelebrateDuration: 130, goalStyle: 'counterattack', headline: 'CONTRA-ATAQUE MORTAL', sub: 'Fluminense x Flamengo' },
+    { team1: 'bocajuniors', team2: 'riverplate', form1: '4-3-3', form2: '4-4-2', goalActionDuration: 145, goalCelebrateDuration: 125, goalStyle: 'power', headline: 'BOMBA NO ÂNGULO', sub: 'Boca Juniors x River Plate' }
 ];
 
 const TRAILER_ENTRANCE_FIXTURES = [
-    { team1: 'brazil',      team2: 'argentina',  form1: '4-3-3', form2: '4-4-2', entranceDuration: 300 },
-    { team1: 'flamengo',    team2: 'fluminense', form1: '4-3-3', form2: '4-4-2', entranceDuration: 320 },
-    { team1: 'bocajuniors', team2: 'riverplate', form1: '4-3-3', form2: '4-4-2', entranceDuration: 310 }
+    { team1: 'brazil',      team2: 'argentina',  form1: '4-3-3', form2: '4-4-2', entranceDuration: 260, headline: 'NOITE DE CLÁSSICO', sub: 'Brasil x Argentina' },
+    { team1: 'flamengo',    team2: 'fluminense', form1: '4-3-3', form2: '4-4-2', entranceDuration: 260, headline: 'FLA-FLU', sub: 'Flamengo x Fluminense' },
+    { team1: 'bocajuniors', team2: 'riverplate', form1: '4-3-3', form2: '4-4-2', entranceDuration: 260, headline: 'SUPERCLÁSICO', sub: 'Boca Juniors x River Plate' }
 ];
 
 // Time que ergue a taça na cena final de campeão.
 const TRAILER_CHAMPION_TEAM = 'brazil';
 
 function buildTrailerScenes() {
-    const scenes = [{ name: 'TITLE', duration: 50 }]; // 3s
+    const scenes = [{ name: 'TITLE', duration: 135 }]; // ~2,2s de abertura
 
     TRAILER_GOAL_FIXTURES.forEach(fx => {
         const goalActionDuration = fx.goalActionDuration ?? 170;
@@ -48,8 +48,8 @@ function buildTrailerScenes() {
         scenes.push({ name: 'ENTRANCE', duration: entranceDuration, fixture: fx });
     });
 
-    scenes.push({ name: 'CHAMPION', duration: 420 });  // 7s   — campeão levanta a taça
-    scenes.push({ name: 'CLOSING', duration: 200 });   // ~3.3s — título de fechamento
+    scenes.push({ name: 'CHAMPION', duration: 360 });  // 6s   — campeão levanta a taça
+    scenes.push({ name: 'CLOSING', duration: 170 });   // ~2,8s — título de fechamento
 
     return scenes;
 }
@@ -63,6 +63,8 @@ let trailerDribbler = null;
 let trailerGoalStyle = 'classic';
 let trailerConfettiTimer = 0;
 let championPlayers = [];
+let trailerLoopRunning = false;
+let trailerFromMenu = false;
 
 // ------------------------------------------------------
 // Monta um "amistoso" de demonstração entre dois times pro trailer, usando o
@@ -70,6 +72,20 @@ let championPlayers = [];
 // sempre pro lado direito (teamDefendingLeft = 1), igual ao roteiro da jogada
 // em trailerActionStep.
 // ------------------------------------------------------
+
+// Uniforme do goleiro no trailer: mesma regra da partida (camisa/calção
+// diferentes dos dois times e do outro goleiro), via goalkeeperKitFor.
+function trailerKits() {
+    const gk1 = (typeof goalkeeperKitFor === 'function') ? goalkeeperKitFor(myTeamData, oppTeamData, null) : myTeamData;
+    const gk2 = (typeof goalkeeperKitFor === 'function') ? goalkeeperKitFor(oppTeamData, myTeamData, gk1) : oppTeamData;
+    return { gk1, gk2 };
+}
+function trailerPlayer(teamData, kit, teamId, entry) {
+    const f = entry.slot;
+    const useKit = f.role === 'GK' ? kit : teamData;
+    return new Player(useKit.shirt, useKit.shorts, useKit.sock, useKit.trim, teamId, f.role, f.p[0], f.p[1], entry.player);
+}
+
 function trailerSetupFixture(fixture, resetBall = true) {
     myTeamData = teamsData[fixture.team1];
     oppTeamData = teamsData[fixture.team2];
@@ -97,17 +113,10 @@ function trailerSetupFixture(fixture, resetBall = true) {
     matchStarters[1] = lineup1.starters.map(e => e.player);
     matchStarters[2] = lineup2.starters.map(e => e.player);
 
+    const kits = trailerKits();
     allPlayers = [];
-    lineup1.starters.forEach(entry => {
-        const f = entry.slot;
-        const pl = new Player(myTeamData.shirt, myTeamData.shorts, myTeamData.sock, myTeamData.trim, 1, f.role, f.p[0], f.p[1], entry.player);
-        allPlayers.push(pl);
-    });
-    lineup2.starters.forEach(entry => {
-        const f = entry.slot;
-        const pl = new Player(oppTeamData.shirt, oppTeamData.shorts, oppTeamData.sock, oppTeamData.trim, 2, f.role, f.p[0], f.p[1], entry.player);
-        allPlayers.push(pl);
-    });
+    lineup1.starters.forEach(entry => allPlayers.push(trailerPlayer(myTeamData, kits.gk1, 1, entry)));
+    lineup2.starters.forEach(entry => allPlayers.push(trailerPlayer(oppTeamData, kits.gk2, 2, entry)));
 
     if (resetBall) {
         ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0;
@@ -124,9 +133,13 @@ function trailerSetupFixture(fixture, resetBall = true) {
 
 // Desenha o campo + torcida + jogadores + bola + partículas (mesmo "pipeline"
 // visual de uma partida de verdade), sem depender do loop real do jogo.
-function trailerRenderPitchFrame() {
+function trailerRenderPitchFrame(zoom, showHud) {
     updateCamera(ball.x, ball.y, 0.05);
     ctx.save();
+    const z = zoom || 1;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(z, z);
+    ctx.translate(-canvas.width / 2, -canvas.height / 2);
     const panX = canvas.width / 2 - camera.x, panY = canvas.height / 2 - camera.y;
     ctx.translate(panX, panY);
 
@@ -141,7 +154,7 @@ function trailerRenderPitchFrame() {
     drawParticles();
     ctx.restore();
 
-    drawScreenHUD();
+    if (showHud !== false) drawScreenHUD();
 }
 
 // Roteiro da jogada: o atacante do time 1 conduz a bola até perto da área e
@@ -210,13 +223,40 @@ function trailerActionStep(progress) {
     ball.update();
 }
 
-function trailerRenderTitleScene() {
-    trailerRenderPitchFrame();
-    ctx.fillStyle = 'rgba(4,8,4,0.55)';
+function trailerRenderTitleScene(progress) {
+    trailerRenderPitchFrame(1 + progress * 0.10, false);
+    const t = clamp(progress, 0, 1);
+    const ease = 1 - Math.pow(1 - t, 3);
+    ctx.fillStyle = `rgba(3,8,5,${0.72 - ease * 0.22})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    pixelText('RETRO SOCCER', canvas.width / 2, canvas.height / 2 - 30, 26, '#FFEA00', 'center');
-    pixelText('WORLD EDITION PRO', canvas.width / 2, canvas.height / 2 + 12, 14, '#FFFFFF', 'center');
-    pixelText('', canvas.width / 2, canvas.height / 2 + 52, 8, '#c9b6ff', 'center');
+
+    // Faixas de luz varrendo a tela, estilo abertura de transmissão
+    ctx.save();
+    ctx.globalAlpha = 0.16 + ease * 0.12;
+    ctx.fillStyle = '#FFEA00';
+    const sweepX = -260 + ease * (canvas.width + 520);
+    ctx.beginPath();
+    ctx.moveTo(sweepX, canvas.height); ctx.lineTo(sweepX + 150, 0);
+    ctx.lineTo(sweepX + 260, 0); ctx.lineTo(sweepX + 110, canvas.height);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    const titleSize = Math.round(20 + ease * 16);
+    pixelText('RETRO SOCCER', canvas.width / 2, canvas.height / 2 - 44, titleSize, '#FFEA00', 'center');
+    if (t > 0.35) {
+        const subT = clamp((t - 0.35) / 0.4, 0, 1);
+        ctx.globalAlpha = subT;
+        pixelText('WORLD EDITION PRO', canvas.width / 2, canvas.height / 2 + 6, 15, '#FFFFFF', 'center');
+        ctx.globalAlpha = 1;
+        const lineW = 340 * subT;
+        ctx.fillStyle = '#2fa845';
+        ctx.fillRect(canvas.width / 2 - lineW / 2, canvas.height / 2 + 28, lineW, 5);
+    }
+    if (t > 0.62) {
+        ctx.globalAlpha = clamp((t - 0.62) / 0.3, 0, 1);
+        pixelText('SELEÇÕES · CLUBES · COPA DO MUNDO', canvas.width / 2, canvas.height / 2 + 58, 10, '#c9b6ff', 'center');
+        ctx.globalAlpha = 1;
+    }
 }
 
 // ------------------------------------------------------
@@ -245,18 +285,17 @@ function trailerSetupEntrance(fixture) {
     matchStarters[1] = lineup1.starters.map(e => e.player);
     matchStarters[2] = lineup2.starters.map(e => e.player);
 
+    const kits = trailerKits();
     allPlayers = [];
     lineup1.starters.forEach((entry, i) => {
-        const f = entry.slot;
-        const pl = new Player(myTeamData.shirt, myTeamData.shorts, myTeamData.sock, myTeamData.trim, 1, f.role, f.p[0], f.p[1], entry.player);
+        const pl = trailerPlayer(myTeamData, kits.gk1, 1, entry);
         pl.x = FIELD_MID_X - 60; pl.y = WORLD_H + 40 + i * 40;
         pl.lineupX = FIELD_MID_X - 60; pl.lineupY = fy(0.15) + i * 32;
         pl.facingX = 0; pl.facingY = -1;
         allPlayers.push(pl);
     });
     lineup2.starters.forEach((entry, i) => {
-        const f = entry.slot;
-        const pl = new Player(oppTeamData.shirt, oppTeamData.shorts, oppTeamData.sock, oppTeamData.trim, 2, f.role, f.p[0], f.p[1], entry.player);
+        const pl = trailerPlayer(oppTeamData, kits.gk2, 2, entry);
         pl.x = FIELD_MID_X + 60; pl.y = WORLD_H + 40 + i * 40;
         pl.lineupX = FIELD_MID_X + 60; pl.lineupY = fy(0.15) + i * 32;
         pl.facingX = 0; pl.facingY = -1;
@@ -294,9 +333,7 @@ function trailerEntranceStep() {
     allPlayers.forEach(p => p.draw(ctx));
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(8,8,20,0.6)';
-    ctx.fillRect(0, 0, canvas.width, 48);
-    pixelText(`${myTeamData.name}  x  ${oppTeamData.name}`, canvas.width / 2, 26, 13, '#FFEA00', 'center');
+    pixelText(`${myTeamData.name}  x  ${oppTeamData.name}`, canvas.width / 2, 58, 13, '#FFEA00', 'center');
     return allArrived;
 }
 
@@ -313,9 +350,11 @@ function trailerSetupChampion() {
     const form = getFormationCoordinates('4-3-3', 1);
     const lineup = pickStartersFromSquad(squad, form);
 
-    championPlayers = lineup.starters.map(entry =>
-        new Player(myTeamData.shirt, myTeamData.shorts, myTeamData.sock, myTeamData.trim, 1, entry.slot.role, 0.5, 0.5, entry.player)
-    );
+    const champGkKit = (typeof goalkeeperKitFor === 'function') ? goalkeeperKitFor(myTeamData, null, null) : myTeamData;
+    championPlayers = lineup.starters.map(entry => {
+        const kit = entry.slot.role === 'GK' ? champGkKit : myTeamData;
+        return new Player(kit.shirt, kit.shorts, kit.sock, kit.trim, 1, entry.slot.role, 0.5, 0.5, entry.player);
+    });
     championPlayers.sort((a, b) => b.overall - a.overall); // o de maior overall vira o "capitão" que ergue a taça
 
     particles = [];
@@ -342,7 +381,7 @@ function trailerRenderChampionScene() {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    pixelText('CAMPEÃO!', canvas.width / 2, 42, 22, '#FFFFFF', 'center');
+    pixelText('CAMPEÃO!', canvas.width / 2, 62, 22, '#FFFFFF', 'center');
 
     const captain = championPlayers[0];
     const others = championPlayers.slice(1);
@@ -363,19 +402,21 @@ function trailerRenderChampionScene() {
     const trophyY = captain.y - 60 - lift * 95 + bob;
     drawTrophy(ctx, captain.x, trophyY, 1.6);
 
-    drawCrest(canvas.width / 2, canvas.height - 56, 40, myTeamData);
-    pixelText(myTeamData.name, canvas.width / 2, canvas.height - 20, 13, '#FFEA00', 'center');
-    pixelText(`OVR ${myTeamData.overall}`, canvas.width / 2, canvas.height - 4, 8, getOverallColor(myTeamData.overall), 'center');
+    drawCrest(canvas.width / 2, canvas.height - 92, 40, myTeamData);
+    pixelText(myTeamData.name, canvas.width / 2, canvas.height - 56, 13, '#FFEA00', 'center');
+    pixelText(`OVR ${myTeamData.overall}`, canvas.width / 2, canvas.height - 40, 8, getOverallColor(myTeamData.overall), 'center');
 
     updateParticles();
     drawParticles();
 }
 
-function trailerRenderClosingScene() {
+function trailerRenderClosingScene(progress) {
+    const t = clamp(progress || 0, 0, 1);
+    const ease = 1 - Math.pow(1 - t, 3);
     ctx.fillStyle = '#06101a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const glow = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, 10, canvas.width / 2, canvas.height / 2, canvas.width * 0.6);
-    glow.addColorStop(0, 'rgba(255,234,0,0.18)');
+    glow.addColorStop(0, `rgba(255,234,0,${0.10 + ease * 0.14})`);
     glow.addColorStop(1, 'rgba(255,234,0,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -383,8 +424,91 @@ function trailerRenderClosingScene() {
     updateParticles();
     drawParticles();
 
-    pixelText('RETRO SOCCER', canvas.width / 2, canvas.height / 2 - 30, 22, '#FFEA00', 'center');
-    pixelText('ESCOLHA SEU TIME. VENÇA A COPA.', canvas.width / 2, canvas.height / 2 + 14, 11, '#FFFFFF', 'center');
+    pixelText('RETRO SOCCER', canvas.width / 2, canvas.height / 2 - 52, Math.round(18 + ease * 10), '#FFEA00', 'center');
+    if (t > 0.3) {
+        ctx.globalAlpha = clamp((t - 0.3) / 0.35, 0, 1);
+        pixelText('ESCOLHA SEU TIME. VENÇA A COPA.', canvas.width / 2, canvas.height / 2 - 6, 12, '#FFFFFF', 'center');
+        ctx.globalAlpha = 1;
+    }
+    if (t > 0.55 && Math.floor(Date.now() / 450) % 2 === 0) {
+        pixelText('▶ APERTE INICIAR JOGO', canvas.width / 2, canvas.height / 2 + 42, 11, '#2ecc71', 'center');
+    }
+}
+
+
+// ------------------------------------------------------
+// ACABAMENTO DE TRANSMISSÃO: letterbox, legenda inferior (lower-third),
+// barra de progresso das cenas e fade/flash de corte entre cenas.
+// ------------------------------------------------------
+function trailerCaptionFor(scene) {
+    if (scene.name === 'GOAL_ACTION' && scene.fixture) {
+        return { headline: scene.fixture.headline || 'JOGADA DE GOL', sub: scene.fixture.sub || '' };
+    }
+    if (scene.name === 'GOAL_CELEBRATE') {
+        return { headline: 'GOOOL!', sub: myTeamData ? myTeamData.name : '' };
+    }
+    if (scene.name === 'ENTRANCE' && scene.fixture) {
+        return { headline: scene.fixture.headline || 'ENTRADA EM CAMPO', sub: scene.fixture.sub || '' };
+    }
+    if (scene.name === 'CHAMPION') {
+        return { headline: 'LEVANTA A TAÇA!', sub: myTeamData ? myTeamData.name : '' };
+    }
+    return null;
+}
+
+function trailerDrawCinematicOverlay(scene, progress) {
+    const elapsed = scene.duration - trailerTimer;
+    const barH = 34;
+    ctx.save();
+    // Letterbox
+    ctx.fillStyle = 'rgba(0,0,0,0.92)';
+    ctx.fillRect(0, 0, canvas.width, barH);
+    ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+    pixelText('RETRO SOCCER', 16, barH / 2, 9, '#FFEA00', 'left');
+    pixelText('WORLD EDITION PRO', canvas.width - 16, barH / 2, 8, 'rgba(255,255,255,0.75)', 'right');
+
+    // Progresso total do trailer
+    const totalFrames = TRAILER_SCENES.reduce((sum, sc) => sum + sc.duration, 0);
+    const doneFrames = TRAILER_SCENES.slice(0, trailerSceneIndex).reduce((sum, sc) => sum + sc.duration, 0) + elapsed;
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, canvas.height - 5, canvas.width, 5);
+    ctx.fillStyle = '#FFEA00';
+    ctx.fillRect(0, canvas.height - 5, canvas.width * clamp(doneFrames / totalFrames, 0, 1), 5);
+
+    // Legenda inferior com entrada deslizante
+    const caption = trailerCaptionFor(scene);
+    if (caption && scene.name !== 'CHAMPION') {
+        const slide = clamp(elapsed / 16, 0, 1);
+        const ease = 1 - Math.pow(1 - slide, 3);
+        const boxW = 430, boxH = 58;
+        const boxX = 22 - (1 - ease) * (boxW + 40);
+        const boxY = canvas.height - barH - boxH - 18;
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(boxX + 4, boxY + 5, boxW, boxH);
+        ctx.fillStyle = 'rgba(7,10,24,0.92)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.fillStyle = '#FFEA00';
+        ctx.fillRect(boxX, boxY, 8, boxH);
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        pixelText(caption.headline, boxX + 22, boxY + 20, 14, '#FFFFFF', 'left');
+        if (caption.sub) pixelText(caption.sub.toUpperCase(), boxX + 22, boxY + 42, 9, '#c9b6ff', 'left');
+    }
+
+    // Flash branco no corte para a comemoração do gol
+    if (scene.name === 'GOAL_CELEBRATE' && elapsed < 10) {
+        ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - elapsed / 10)})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    // Fade de entrada/saída de cada cena
+    const fadeIn = clamp(elapsed / 12, 0, 1);
+    const fadeOut = clamp(trailerTimer / 12, 0, 1);
+    const fade = Math.min(fadeIn, fadeOut);
+    if (fade < 1) {
+        ctx.fillStyle = `rgba(0,0,0,${(1 - fade) * 0.85})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.restore();
 }
 
 function endTrailer() {
@@ -395,11 +519,14 @@ function endTrailer() {
     if (skipBtn) skipBtn.style.display = 'none';
 
     // Limpa qualquer resquício da demonstração antes do menu de verdade.
-    allPlayers = []; particles = []; ball.owner = null;
+    allPlayers = []; particles = []; ball.owner = null; ball.intendedReceiver = null;
+    ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.isSupercharged = false;
     championPlayers = [];
     myTeamData = null; oppTeamData = null; myTeamId = null; oppTeamId = null;
     trailerDribbler = null;
     isGoalScored = false; celebrationTeamId = null;
+    scoreMyTeam = 0; scoreOppTeam = 0; lastGoalTeam = 0; lastGoalTimer = 0;
+    messageTimer = 0; activePlayer = null;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     matchState = 'MENU';
@@ -419,23 +546,26 @@ function trailerEnterScene(scene) {
 }
 
 function trailerLoop() {
-    if (!trailerActive) return;
+    if (!trailerActive) { trailerLoopRunning = false; return; }
+    trailerLoopRunning = true;
 
     const scene = TRAILER_SCENES[trailerSceneIndex];
     const progress = 1 - (trailerTimer / scene.duration);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    if (scene.name === 'TITLE') trailerRenderTitleScene();
-    else if (scene.name === 'GOAL_ACTION') { trailerActionStep(progress); trailerRenderPitchFrame(); }
-    else if (scene.name === 'GOAL_CELEBRATE') trailerRenderPitchFrame();
+    if (scene.name === 'TITLE') trailerRenderTitleScene(progress);
+    else if (scene.name === 'GOAL_ACTION') { trailerActionStep(progress); trailerRenderPitchFrame(1 + progress * 0.07, false); }
+    else if (scene.name === 'GOAL_CELEBRATE') trailerRenderPitchFrame(1.07 - progress * 0.04, false);
     else if (scene.name === 'ENTRANCE') trailerEntranceStep();
     else if (scene.name === 'CHAMPION') trailerRenderChampionScene();
-    else if (scene.name === 'CLOSING') trailerRenderClosingScene();
+    else if (scene.name === 'CLOSING') trailerRenderClosingScene(progress);
+
+    trailerDrawCinematicOverlay(scene, progress);
 
     trailerTimer--;
     if (trailerTimer <= 0) {
         trailerSceneIndex++;
-        if (trailerSceneIndex >= TRAILER_SCENES.length) { endTrailer(); return; }
+        if (trailerSceneIndex >= TRAILER_SCENES.length) { trailerLoopRunning = false; endTrailer(); return; }
         trailerTimer = TRAILER_SCENES[trailerSceneIndex].duration;
         trailerEnterScene(TRAILER_SCENES[trailerSceneIndex]);
     }
@@ -443,14 +573,35 @@ function trailerLoop() {
     requestAnimationFrame(trailerLoop);
 }
 
-function initTrailer() {
+function startTrailer(fromMenu) {
+    if (trailerActive && trailerLoopRunning) return;
+    trailerFromMenu = !!fromMenu;
+    trailerActive = true;
+    trailerSceneIndex = 0;
+    trailerTimer = TRAILER_SCENES[0].duration;
     matchState = 'TRAILER';
+    const skipBtn = document.getElementById('btn-skip-trailer');
+    if (skipBtn) skipBtn.style.display = 'block';
     trailerEnterScene(TRAILER_SCENES[0]);
+    if (!trailerLoopRunning) requestAnimationFrame(trailerLoop);
+}
 
+// Botão "VER TRAILER" do menu principal.
+function restartTrailer() {
+    startTrailer(true);
+}
+
+function initTrailer() {
     const skipBtn = document.getElementById('btn-skip-trailer');
     if (skipBtn) skipBtn.addEventListener('click', endTrailer);
-
-    requestAnimationFrame(trailerLoop);
+    window.addEventListener('keydown', (e) => {
+        if (!trailerActive) return;
+        if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            endTrailer();
+        }
+    });
+    startTrailer(false);
 }
 
 initTrailer();
