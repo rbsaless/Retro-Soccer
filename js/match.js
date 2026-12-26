@@ -59,7 +59,7 @@ let matchState = 'MENU';
 // som ligado/desligado e dificuldade escolhida. HALF_DURATION continua sendo
 // o nome usado pelo resto do jogo, mas agora é variável.
 const GAME_SETTINGS = (() => {
-    const fallback = { halfDuration: 120, sound: true, difficulty: 'MEDIO' };
+    const fallback = { halfDuration: 120, sound: true, difficulty: 'MEDIO', drawMode: 'DRAW', extraDuration: 60 };
     try { return Object.assign({}, fallback, JSON.parse(localStorage.getItem('retroSoccerSettings') || '{}')); }
     catch (e) { return fallback; }
 })();
@@ -455,8 +455,16 @@ function handleTeamChosen(id) {
         } else {
             speedControls.style.display = 'none';
         }
-        setupMatch();
-        startGameLoop();
+        openPreMatchSettings({ kind: 'FRIENDLY', knockout: false }, () => {
+            setupMatch();
+            startGameLoop();
+        }, () => {
+            selectionTitle.innerText = gameMode === 'CVC' ? "ESCOLHA O TIME 2" : "ESCOLHA O ADVERSÁRIO";
+            selectionTitle.style.color = "#DD0000";
+            openTeamSelection(null, { categoriesEnabled: true, categoryIndex: currentCategoryIndex, excludeId: myTeamId });
+            document.getElementById('team-selection').style.display = 'flex';
+            matchState = 'TEAM_SEL';
+        });
     }
 }
 
@@ -528,39 +536,7 @@ document.querySelectorAll('.form-btn').forEach(btn => {
     });
 });
 
-document.getElementById('btn-next-half').addEventListener('click', () => {
-    if (currentHalf === 1) {
-        currentHalf = 2;
-        matchTimer = HALF_DURATION;
-
-        // Troca de lado de campo no intervalo: cada time passa a defender o lado oposto,
-        // e quem não bateu o primeiro pontapé inicial começa o 2º tempo com a bola.
-        teamDefendingLeft = teamDefendingLeft === 1 ? 2 : 1;
-        kickoffTeam = kickoffTeam === 1 ? 2 : 1;
-        allPlayers.forEach(p => {
-            p.baseX = FIELD_LEFT + FIELD_RIGHT - p.baseX;
-            if (p.targetBaseX != null) p.targetBaseX = FIELD_LEFT + FIELD_RIGHT - p.targetBaseX;
-            p.attackDir = (p.teamId === teamDefendingLeft) ? 1 : -1;
-        });
-
-        applyHalftimeSubstitutions();
-        resetPositionsForKickoff();
-        document.getElementById('stats-screen').style.display = 'none';
-        matchState = 'PLAYING';
-        showPauseButton(); showTechnicalButton();
-    } else {
-        if (tournamentPendingCallback) {
-            const cb = tournamentPendingCallback;
-            tournamentPendingCallback = null;
-            matchState = 'MENU';
-            speedControls.style.display = 'none';
-            document.getElementById('stats-screen').style.display = 'none';
-            cb(scoreMyTeam, scoreOppTeam);
-        } else {
-            location.reload();
-        }
-    }
-});
+document.getElementById('btn-next-half').addEventListener('click', () => advanceMatchPeriod());
 
 // ======================================================
 // TECLADO
@@ -587,6 +563,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyS') keys.s = true;
     if (e.code === 'KeyD') keys.d = true;
     if (e.code === 'KeyA') keys.a = true;
+    if (typeof handleReplayPenaltyKey === 'function' && handleReplayPenaltyKey(e)) return;
     if (e.code === 'KeyT') {
         e.preventDefault();
         if (!e.repeat) toggleTechnicalArea();
@@ -620,7 +597,7 @@ function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
 let matchStateBeforePause = null;
 const pauseOverlayEl = document.getElementById('pause-overlay');
 const pauseBtnEl = document.getElementById('btn-pause');
-const PAUSABLE_STATES = ['INTRO_WALK', 'INTRO_LINEUP', 'INTRO_ROSTERS', 'INTRO_DISPERSE', 'PLAYING'];
+const PAUSABLE_STATES = ['INTRO_WALK', 'INTRO_LINEUP', 'INTRO_ROSTERS', 'INTRO_DISPERSE', 'PLAYING', 'PENALTIES'];
 
 function canPause() { return PAUSABLE_STATES.indexOf(matchState) !== -1; }
 function showPauseButton() { if (pauseBtnEl) pauseBtnEl.style.display = 'flex'; }
@@ -1085,6 +1062,7 @@ function finishMatchSetup() {
     teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
     isGoalScored = false;
     globalPossession = 0;
+    resetReplayPenaltyState();
     resetReferee();
     if (!pitchTexture) buildPitchTexture();
     if (crowdFans.length === 0) generateCrowd();
@@ -1208,6 +1186,7 @@ function applyHalftimeSubstitutions() {
 }
 
 function resetPositionsForKickoff() {
+    clearReplayBuffer();
     allPlayers.forEach(p => {
         p.x = getKickoffX(p.baseX, p.teamId); p.y = p.baseY;
         p.vx = 0; p.vy = 0; p.sprintTrail = []; p.kickCooldown = 0; p.celebSlot = null; p.dribbleTimer = 0; p.makingRun = false; p.runTimer = 0;
@@ -1218,12 +1197,34 @@ function resetPositionsForKickoff() {
 }
 
 function showStatsScreen() {
-    settleTechnicalAreaForTransition(currentHalf !== 1);
+    const endAction = penaltyResult ? 'FULLTIME'
+        : periodEndAction(currentHalf, scoreMyTeam, scoreOppTeam, matchDrawMode);
+    settleTechnicalAreaForTransition(endAction === 'FULLTIME');
     hidePauseButton();
     hideTechnicalButton();
     document.getElementById('stats-screen').style.display = 'flex';
-    document.getElementById('stats-title').innerText = currentHalf === 1 ? "FIM DO 1º TEMPO" : "FIM DE JOGO";
-    document.getElementById('btn-next-half').innerText = currentHalf === 1 ? "INICIAR 2º TEMPO" : (tournamentPendingCallback ? "VOLTAR AO TORNEIO" : "NOVA PARTIDA");
+    document.getElementById('stats-title').innerText = endAction === 'FULLTIME' ? "FIM DE JOGO" : periodEndTitle(currentHalf);
+    document.getElementById('btn-next-half').innerText =
+        endAction === 'SECOND_HALF' ? "INICIAR 2º TEMPO" :
+        endAction === 'EXTRA_1' ? "INICIAR PRORROGAÇÃO" :
+        endAction === 'EXTRA_2' ? "2º TEMPO DA PRORROGAÇÃO" :
+        endAction === 'PENALTIES' ? "IR PARA OS PÊNALTIS" :
+        (tournamentPendingCallback ? "VOLTAR AO TORNEIO" : "NOVA PARTIDA");
+    const penaltyRow = document.getElementById('stat-penalty-row');
+    const resultRow = document.getElementById('stat-result-row');
+    if (penaltyRow) penaltyRow.style.display = penaltyResult ? 'flex' : 'none';
+    if (penaltyResult) {
+        document.getElementById('stat-penalty1').innerText = penaltyResult.score1;
+        document.getElementById('stat-penalty2').innerText = penaltyResult.score2;
+    }
+    if (resultRow) {
+        const winner = penaltyResult ? penaltyResult.winnerTeam
+            : scoreMyTeam > scoreOppTeam ? 1 : scoreOppTeam > scoreMyTeam ? 2 : null;
+        resultRow.style.display = endAction === 'FULLTIME' ? 'flex' : 'none';
+        document.getElementById('stat-result-text').innerText = winner
+            ? `${(winner === 1 ? myTeamData : oppTeamData).name} VENCEU${penaltyResult ? ' NOS PÊNALTIS' : extraTimePlayed ? ' NA PRORROGAÇÃO' : ''}!`
+            : 'EMPATE!';
+    }
     document.getElementById('stat-team1-name').innerText = myTeamData.name;
     document.getElementById('stat-team2-name').innerText = oppTeamData.name;
 
@@ -1294,12 +1295,12 @@ function startGameLoop() {
 }
 
 function gameLoop() {
-    if (matchState === 'MENU' || matchState === 'MODE_SEL' || matchState === 'TEAM_SEL' || matchState === 'PAUSED') {
+    if (matchState === 'MENU' || matchState === 'MODE_SEL' || matchState === 'TEAM_SEL' || matchState === 'PREMATCH' || matchState === 'PAUSED') {
         gameLoopRunning = false;
         return;
     }
 
-    const steps = (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
+    const steps = (replayActive || matchState === 'PENALTIES') ? 1 : (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
     for (let i = 0; i < steps; i++) step();
 
     requestAnimationFrame(gameLoop);
@@ -1316,11 +1317,13 @@ function step() {
     });
     closestToBall[1] = cEng; closestToBall[2] = cFla;
 
-    if (matchState === 'PLAYING') updateCamera(ball.x, ball.y, 0.07);
+    // Replay avança antes da câmera/pan p/ o enquadramento ser o do snapshot.
+    const replayShowing = matchState === 'PLAYING' && updateGoalReplay();
+    if (matchState === 'PLAYING' && !replayShowing) updateCamera(ball.x, ball.y, 0.07);
     else if (matchState === 'INTRO_WALK' || matchState === 'INTRO_LINEUP' || matchState === 'INTRO_ROSTERS' || matchState === 'INTRO_DISPERSE') updateCamera(FIELD_MID_X, fy(0.15) + 150, 0.05);
     else updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
 
-    if (matchState === 'PLAYING') updateReferee();
+    if (matchState === 'PLAYING' && !replayShowing) updateReferee();
 
     ctx.save();
     let shakeDx = 0, shakeDy = 0;
@@ -1344,6 +1347,12 @@ function step() {
         handleIntroAnimation();
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
+    } else if (matchState === 'PLAYING' && replayShowing) {
+        // Replay do gol: só os snapshots se mexem; relógio, bola e jogadores
+        // da partida de verdade ficam intactos até a saída de bola.
+        allPlayers.sort((a, b) => a.y - b.y);
+        allPlayers.forEach(p => p.draw(ctx));
+        ball.draw(ctx);
     } else if (matchState === 'PLAYING') {
         // Esquema novo (área técnica): posição-base desliza, sem teleporte.
         allPlayers.forEach(p => {
@@ -1359,7 +1368,8 @@ function step() {
         // Watchdogs anti soft-lock (quadros, não relógio de parede):
         if (isGoalScored) {
             if (goalResetTimer > 0) goalResetTimer--;
-            if (goalResetTimer <= 0) {
+            // Com replay agendado, a saída espera a comemoração + replay.
+            if (goalResetTimer <= 0 && goalCelebrationTimer <= 0 && !replayActive) {
                 resetPositionsForKickoff();
                 isGoalScored = false;
                 celebrationTeamId = null;
@@ -1409,6 +1419,14 @@ function step() {
         ball.draw(ctx);
         drawChargeBar();
         updateParticles(); drawParticles();
+        recordReplayFrame();
+    } else if (matchState === 'PENALTIES') {
+        updatePenaltyShootout();
+        drawReferee();
+        allPlayers.sort((a, b) => a.y - b.y);
+        allPlayers.forEach(p => p.draw(ctx));
+        ball.draw(ctx);
+        updateParticles(); drawParticles();
     } else if (matchState === 'HALFTIME' || matchState === 'FULLTIME') {
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
@@ -1418,7 +1436,9 @@ function step() {
 
     ctx.restore();
     if (matchState === 'INTRO_ROSTERS') drawIntroRosters(ctx);
+    else if (matchState === 'PENALTIES') drawScoreBug();
     else drawScreenHUD();
+    drawReplayOverlay();
 }
 
 // ======================================================

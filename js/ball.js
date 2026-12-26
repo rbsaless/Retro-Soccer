@@ -127,7 +127,10 @@ function registerGoal(scoringTeam, side) {
     // comemoração não pode cancelar a saída de bola. O step() da partida
     // decrementa goalResetTimer e sempre volta ao meio-campo. No trailer
     // (matchState != PLAYING) não há reposição: a cena cuida de si.
-    goalResetTimer = (matchState === 'PLAYING') ? 150 : 0;
+    // Replay do gol antes da saída de bola (comemoração curta + replay
+    // pulável); scheduleGoalReplay arma o goalResetTimer ao terminar.
+    // No trailer não agenda nada e a cena cuida de si.
+    scheduleGoalReplay();
 }
 
 function assignBallOwner(player) {
