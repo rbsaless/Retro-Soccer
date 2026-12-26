@@ -329,7 +329,7 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete, context) {
     tournamentPendingCallback = onComplete;
     resetReplayPenaltyState();
 
-    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay', 'technical-panel', 'prematch-settings', 'penalty-panel', 'btn-skip-replay'].forEach(id => {
+    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay', 'technical-panel', 'prematch-settings', 'penalty-panel', 'btn-skip-replay', 'btn-skip-var'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });
@@ -463,7 +463,7 @@ function advanceStage() {
 }
 
 function showTournamentHub() {
-    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'prematch-settings', 'penalty-panel', 'btn-skip-replay'].forEach(id => {
+    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'prematch-settings', 'penalty-panel', 'btn-skip-replay', 'btn-skip-var'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });

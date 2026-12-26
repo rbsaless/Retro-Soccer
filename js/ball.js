@@ -103,6 +103,8 @@ const ball = {
 };
 
 function registerGoal(scoringTeam, side) {
+    // Gol de lance milimétrico: o VAR checa antes de o gol contar.
+    if (typeof interceptGoalForVar === 'function' && interceptGoalForVar(scoringTeam, side)) return;
     isGoalScored = true;
     ball.owner = null;
     screenShake = 14;
@@ -134,6 +136,8 @@ function registerGoal(scoringTeam, side) {
 }
 
 function assignBallOwner(player) {
+    // Impedimento: quem estava impedido no passe não fica com a bola.
+    if (typeof handleOffsideTouch === 'function' && handleOffsideTouch(player)) return;
     // Goleiro que pega chute/bola solta fica com ela NAS MÃOS; se recebeu
     // passe de companheiro, é posse no pé. Com a bola nas mãos, adversário
     // não pode ficar dentro da grande área (regra em player.js).

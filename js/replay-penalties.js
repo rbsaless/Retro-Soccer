@@ -694,6 +694,11 @@ function hidePenaltyPanel() {
 // Teclas do replay e dos pênaltis (chamado pelo handler de teclado principal).
 // Retorna true se a tecla foi consumida aqui.
 function handleReplayPenaltyKey(e) {
+    if (typeof varReview !== 'undefined' && varReview && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        skipVarReview();
+        return true;
+    }
     if (replayActive && (e.code === 'Space' || e.code === 'Enter')) {
         e.preventDefault();
         skipGoalReplay();
@@ -749,4 +754,5 @@ function resetReplayPenaltyState() {
     const btn = document.getElementById('btn-skip-replay');
     if (btn) btn.style.display = 'none';
     hidePenaltyPanel();
+    if (typeof resetOffsideVarState === 'function') resetOffsideVarState();
 }

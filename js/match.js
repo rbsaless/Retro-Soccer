@@ -655,11 +655,13 @@ function resetReferee() {
     referee = { x: FIELD_MID_X - 260, y: FIELD_MID_Y + 300, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
 }
 
-// Posicionamento realista do árbitro: sistema diagonal. Ele acompanha o lance
-// de perto o bastante para ver, mas fora da linha da jogada — deslocado para
-// o lado oposto ao da bola em relação ao centro, atrás da linha da bola em
-// relação ao ataque, mantendo distância mínima da bola e dos jogadores para
-// nunca ficar em cima do lance nem atrapalhar passe/chute.
+// Posicionamento do árbitro: sistema diagonal, PERTO do lance (pedido do
+// Rômulo: antes ficava longe demais). Alvo a ~276px da bola e distância
+// mínima de 190px: acompanha a jogada de perto, sem ficar colado nela nem
+// atrapalhar passe/chute, desviando dos jogadores.
+const REFEREE_TARGET_BACK = 185;   // atrás da linha da bola
+const REFEREE_TARGET_SIDE = 205;   // deslocado para o lado
+const REFEREE_MIN_BALL_DIST = 190; // nunca mais perto que isto da bola
 function updateReferee() {
     const focusX = ball.owner ? ball.owner.x : ball.x;
     const focusY = ball.owner ? ball.owner.y : ball.y;
@@ -667,33 +669,33 @@ function updateReferee() {
     // Diagonal: quando a bola está num lado do campo, o juiz fica no quadrante
     // diagonal oposto, olhando o lance de frente e de lado.
     const side = focusY < FIELD_MID_Y ? 1 : -1;
-    let targetX = focusX - attackDir * 300;
-    let targetY = focusY + side * 330;
+    let targetX = focusX - attackDir * REFEREE_TARGET_BACK;
+    let targetY = focusY + side * REFEREE_TARGET_SIDE;
     // Perto das áreas, aproxima-se da entrada da área sem entrar nela.
     if (Math.abs(focusX - FIELD_LEFT) < 430 || Math.abs(focusX - FIELD_RIGHT) < 430) {
-        targetX = focusX - attackDir * 230;
-        targetY = FIELD_MID_Y + side * 360;
+        targetX = focusX - attackDir * 150;
+        targetY = FIELD_MID_Y + side * 230;
     }
     targetX = clamp(targetX, FIELD_LEFT + 70, FIELD_RIGHT - 70);
     targetY = clamp(targetY, FIELD_TOP + 70, FIELD_BOTTOM - 70);
     // Distância mínima da bola: se o alvo cair perto demais, empurra para fora.
     const dBall = Math.hypot(targetX - focusX, targetY - focusY);
-    if (dBall < 300) {
-        const push = (300 - Math.max(dBall, 1));
+    if (dBall < REFEREE_MIN_BALL_DIST) {
+        const push = (REFEREE_MIN_BALL_DIST - Math.max(dBall, 1));
         targetX += ((targetX - focusX) / Math.max(dBall, 1)) * push;
         targetY += ((targetY - focusY) / Math.max(dBall, 1)) * push;
     }
     // Não atravessa jogadores: desvia de quem estiver no caminho.
     allPlayers.forEach(pl => {
         const d = Math.hypot(targetX - pl.x, targetY - pl.y);
-        if (d > 0 && d < 90) { targetX += ((targetX - pl.x) / d) * (90 - d); targetY += ((targetY - pl.y) / d) * (90 - d); }
+        if (d > 0 && d < 70) { targetX += ((targetX - pl.x) / d) * (70 - d); targetY += ((targetY - pl.y) / d) * (70 - d); }
     });
     targetX = clamp(targetX, FIELD_LEFT + 50, FIELD_RIGHT - 50);
     targetY = clamp(targetY, FIELD_TOP + 50, FIELD_BOTTOM - 50);
 
     const dx = targetX - referee.x, dy = targetY - referee.y;
     const dist = Math.hypot(dx, dy);
-    const speed = dist > 520 ? 3.6 : dist > 240 ? 2.7 : 1.9; // corre atrás do lance, anda perto dele
+    const speed = dist > 420 ? 3.8 : dist > 180 ? 2.9 : 2.0; // corre atrás do lance, anda perto dele
     const wantVx = dist > 14 ? (dx / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
     const wantVy = dist > 14 ? (dy / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
     referee.vx = lerp(referee.vx, wantVx, 0.08);
@@ -1189,6 +1191,7 @@ function applyHalftimeSubstitutions() {
 
 function resetPositionsForKickoff() {
     clearReplayBuffer();
+    if (typeof pendingOffside !== 'undefined') pendingOffside = null;
     allPlayers.forEach(p => {
         p.x = getKickoffX(p.baseX, p.teamId); p.y = p.baseY;
         p.vx = 0; p.vy = 0; p.sprintTrail = []; p.kickCooldown = 0; p.celebSlot = null; p.dribbleTimer = 0; p.makingRun = false; p.runTimer = 0;
@@ -1302,7 +1305,7 @@ function gameLoop() {
         return;
     }
 
-    const steps = (replayActive || matchState === 'PENALTIES') ? 1 : (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
+    const steps = (replayActive || varReview || offsideStoppage || matchState === 'PENALTIES') ? 1 : (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
     for (let i = 0; i < steps; i++) step();
 
     requestAnimationFrame(gameLoop);
@@ -1321,11 +1324,16 @@ function step() {
 
     // Replay avança antes da câmera/pan p/ o enquadramento ser o do snapshot.
     const replayShowing = matchState === 'PLAYING' && updateGoalReplay();
-    if (matchState === 'PLAYING' && !replayShowing) updateCamera(ball.x, ball.y, 0.07);
+    // VAR checando / apito de impedimento: jogo parado, relógio parado.
+    if (matchState === 'PLAYING' && !replayShowing && !varReview && !offsideStoppage) updateOffsideTimers();
+    const varShowing = matchState === 'PLAYING' && updateVarReview();
+    const offsideShowing = matchState === 'PLAYING' && !varShowing && updateOffsideStoppage();
+    const frozenShowing = replayShowing || varShowing || offsideShowing;
+    if (matchState === 'PLAYING' && !frozenShowing) updateCamera(ball.x, ball.y, 0.07);
     else if (matchState === 'INTRO_WALK' || matchState === 'INTRO_LINEUP' || matchState === 'INTRO_ROSTERS' || matchState === 'INTRO_DISPERSE') updateCamera(FIELD_MID_X, fy(0.15) + 150, 0.05);
-    else updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
+    else if (matchState !== 'PLAYING') updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
 
-    if (matchState === 'PLAYING' && !replayShowing) updateReferee();
+    if (matchState === 'PLAYING' && !frozenShowing) updateReferee();
 
     ctx.save();
     let shakeDx = 0, shakeDy = 0;
@@ -1349,12 +1357,14 @@ function step() {
         handleIntroAnimation();
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
-    } else if (matchState === 'PLAYING' && replayShowing) {
-        // Replay do gol: só os snapshots se mexem; relógio, bola e jogadores
-        // da partida de verdade ficam intactos até a saída de bola.
+    } else if (matchState === 'PLAYING' && frozenShowing) {
+        // Replay do gol / VAR / apito: só os snapshots se mexem; relógio,
+        // bola e jogadores da partida de verdade ficam intactos.
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
         ball.draw(ctx);
+        if (varShowing) drawVarLines();
+        updateParticles(); drawParticles();
     } else if (matchState === 'PLAYING') {
         // Esquema novo (área técnica): posição-base desliza, sem teleporte.
         allPlayers.forEach(p => {
@@ -1442,6 +1452,7 @@ function step() {
     else if (matchState === 'PENALTIES') drawScoreBug();
     else drawScreenHUD();
     drawReplayOverlay();
+    drawVarOverlay();
 }
 
 // ======================================================
