@@ -29,12 +29,16 @@
             this.currentAudio = null;
             this.menuPlaylist = ['MENU'];
             this.menuIndex = 0;
+            this.muted = false;
+            this.volumeScale = 1;
+            this.baseVolumes = {};
 
             Object.entries(this.trackMap).forEach(([name, path]) => {
                 const audio = new Audio(path);
                 const isMenuTrack = this.menuPlaylist.includes(name);
                 audio.loop = !isMenuTrack;
-                audio.volume = name === 'MATCH' ? 0.42 : 0.32;
+                this.baseVolumes[name] = name === 'MATCH' ? 0.42 : 0.32;
+                audio.volume = this.baseVolumes[name];
                 audio.preload = 'auto';
                 audio.addEventListener('ended', () => {
                     if (this.currentTrack === name && isMenuTrack) {
@@ -43,6 +47,25 @@
                 });
                 this.audioByTrack[name] = audio;
             });
+        }
+
+        applyVolume() {
+            Object.entries(this.audioByTrack).forEach(([name, audio]) => {
+                audio.muted = this.muted;
+                audio.volume = (this.baseVolumes[name] || 0.32) * this.volumeScale;
+            });
+        }
+
+        setMuted(muted) {
+            this.muted = !!muted;
+            this.applyVolume();
+            if (this.muted && this.currentAudio) this.currentAudio.pause();
+            else if (!this.muted && this.currentTrack) this.ensureStarted(this.currentTrack);
+        }
+
+        setVolumeScale(scale) {
+            this.volumeScale = Math.max(0, Math.min(1, scale));
+            this.applyVolume();
         }
 
         getAudio(trackName) {
@@ -131,6 +154,9 @@
             this.currentTrack = null;
             this.currentAudio = null;
             this.menuIndex = 0;
+            this.muted = false;
+            this.volumeScale = 1;
+            this.baseVolumes = {};
         }
     }
 

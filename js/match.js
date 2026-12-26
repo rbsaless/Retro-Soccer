@@ -55,7 +55,18 @@ let kickoffTeam = 1;       // qual time começa com a bola no próximo pontapé 
 // ESTADO DA PARTIDA
 // ======================================================
 let matchState = 'MENU';
-const HALF_DURATION = 120;
+// Configurações do menu (persistidas no navegador): duração de cada tempo,
+// som ligado/desligado e dificuldade escolhida. HALF_DURATION continua sendo
+// o nome usado pelo resto do jogo, mas agora é variável.
+const GAME_SETTINGS = (() => {
+    const fallback = { halfDuration: 120, sound: true, difficulty: 'MEDIO' };
+    try { return Object.assign({}, fallback, JSON.parse(localStorage.getItem('retroSoccerSettings') || '{}')); }
+    catch (e) { return fallback; }
+})();
+function saveGameSettings() {
+    try { localStorage.setItem('retroSoccerSettings', JSON.stringify(GAME_SETTINGS)); } catch (e) {}
+}
+let HALF_DURATION = [60, 120, 180, 300].includes(GAME_SETTINGS.halfDuration) ? GAME_SETTINGS.halfDuration : 120;
 let matchTimer = 0;
 let currentHalf = 1;
 let introTimer = 0;
@@ -114,16 +125,40 @@ window.addEventListener('keydown', (e) => {
 let gameMode = 'PVC'; 
 let gameSpeed = 1;
 
-let currentDifficulty = 'MEDIO';
+let currentDifficulty = 'MEDIO'; // validado logo abaixo, depois da tabela de níveis
 let pendingModeForDiff = null;
 let playerFormation = '4-4-2';
 
+// Dificuldade = INTELIGÊNCIA da CPU, não velocidade. A velocidade quase não
+// muda entre níveis (0,97x a 1,03x); o que escala é: tempo de reação/decisão,
+// qualidade das escolhas (ruído de decisão), posicionamento de apoio e de
+// cobertura, marcação homem a homem (alcance e firmeza), segundo homem na
+// pressão, antecipação do passe/portador, erro de passe e de chute e leitura
+// do goleiro. Ver usos em player.js (evaluateAttackOptions e Player.update).
 const DIFFICULTY_LEVELS = {
-    'FACIL': { speedMod: 0.65, pressMod: 0.7, shotChance: 0.5 },
-    'MEDIO': { speedMod: 1.0, pressMod: 1.0, shotChance: 1.0 },
-    'DIFICIL': { speedMod: 1.3, pressMod: 1.25, shotChance: 1.4 },
-    'SUPER': { speedMod: 1.6, pressMod: 1.7, shotChance: 2.0 }
+    'FACIL':   { label: 'FÁCIL',        speedMod: 0.97, pressMod: 0.82, shotChance: 0.72,
+                 reactionFrames: 34, decisionNoise: 0.34, supportQuality: 0.55, coverQuality: 0.45,
+                 markRange: 190, markTightness: 0.35, markGap: 58, secondMan: false, secondManGap: 95,
+                 anticipation: 0.15, passErrorMod: 1.9, shotErrorMod: 1.8, tackleMod: 0.72, gkReading: 0.55 },
+    'MEDIO':   { label: 'MÉDIO',        speedMod: 0.99, pressMod: 0.96, shotChance: 1.0,
+                 reactionFrames: 20, decisionNoise: 0.16, supportQuality: 0.82, coverQuality: 0.75,
+                 markRange: 300, markTightness: 0.65, markGap: 38, secondMan: true, secondManGap: 78,
+                 anticipation: 0.5, passErrorMod: 1.15, shotErrorMod: 1.1, tackleMod: 0.92, gkReading: 0.82 },
+    'DIFICIL': { label: 'DIFÍCIL',      speedMod: 1.01, pressMod: 1.06, shotChance: 1.22,
+                 reactionFrames: 11, decisionNoise: 0.06, supportQuality: 1.0, coverQuality: 0.95,
+                 markRange: 390, markTightness: 0.85, markGap: 27, secondMan: true, secondManGap: 60,
+                 anticipation: 0.85, passErrorMod: 0.72, shotErrorMod: 0.68, tackleMod: 1.08, gkReading: 1.0 },
+    'SUPER':   { label: 'SUPERDIFÍCIL', speedMod: 1.03, pressMod: 1.13, shotChance: 1.38,
+                 reactionFrames: 6, decisionNoise: 0.015, supportQuality: 1.12, coverQuality: 1.08,
+                 markRange: 470, markTightness: 1.0, markGap: 20, secondMan: true, secondManGap: 48,
+                 anticipation: 1.15, passErrorMod: 0.45, shotErrorMod: 0.42, tackleMod: 1.2, gkReading: 1.14 }
 };
+if (DIFFICULTY_LEVELS[GAME_SETTINGS.difficulty]) currentDifficulty = GAME_SETTINGS.difficulty;
+function cpuDifficultyFor(player) {
+    return (gameMode === 'PVC' && player && player.teamId === 2)
+        ? DIFFICULTY_LEVELS[currentDifficulty]
+        : DIFFICULTY_LEVELS.MEDIO;
+}
 
 const speedControls = document.getElementById('speed-controls');
 document.querySelectorAll('.speed-btn').forEach(btn => {
@@ -184,6 +219,7 @@ document.getElementById('btn-diff-back').addEventListener('click', () => {
 document.querySelectorAll('.diff-btn').forEach(btn => {
     btn.addEventListener('click', function() {
         currentDifficulty = this.getAttribute('data-diff');
+        GAME_SETTINGS.difficulty = currentDifficulty; saveGameSettings(); refreshMenuSettings();
         document.getElementById('difficulty-selection').style.display = 'none';
         teamSelectionMode = pendingModeForDiff;
         selectionStep = 1;
@@ -602,21 +638,77 @@ if (btnPauseExitEl) btnPauseExitEl.addEventListener('click', () => {
 });
 
 let scoreMyTeam = 0, scoreOppTeam = 0;
+let lastGoalTeam = 0, lastGoalTimer = 0; // destaque do placar logo após o gol
 let isGoalScored = false;
+let goalResetTimer = 0; // quadros de comemoração até a saída de bola (watchdog no step)
 let messageTimer = 0, matchMessage = "";
 let globalPossession = 0;
 let activePlayer = null;
-let referee = { x: FIELD_MID_X, y: FIELD_MID_Y, whistle: 0 };
+let referee = { x: FIELD_MID_X - 260, y: FIELD_MID_Y + 300, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
 let teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
 // `particles` (papel picado / confete) e as funções que o animam agora moram
 // em animacao.js, junto com o resto das animações de celebração do jogo.
 
 function resetReferee() {
-    referee = { x: FIELD_MID_X, y: FIELD_MID_Y, whistle: 0 };
+    referee = { x: FIELD_MID_X - 260, y: FIELD_MID_Y + 300, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
+}
+
+// Posicionamento realista do árbitro: sistema diagonal. Ele acompanha o lance
+// de perto o bastante para ver, mas fora da linha da jogada — deslocado para
+// o lado oposto ao da bola em relação ao centro, atrás da linha da bola em
+// relação ao ataque, mantendo distância mínima da bola e dos jogadores para
+// nunca ficar em cima do lance nem atrapalhar passe/chute.
+function updateReferee() {
+    const focusX = ball.owner ? ball.owner.x : ball.x;
+    const focusY = ball.owner ? ball.owner.y : ball.y;
+    const attackDir = ball.owner ? ball.owner.attackDir : (focusX > FIELD_MID_X ? 1 : -1);
+    // Diagonal: quando a bola está num lado do campo, o juiz fica no quadrante
+    // diagonal oposto, olhando o lance de frente e de lado.
+    const side = focusY < FIELD_MID_Y ? 1 : -1;
+    let targetX = focusX - attackDir * 300;
+    let targetY = focusY + side * 330;
+    // Perto das áreas, aproxima-se da entrada da área sem entrar nela.
+    if (Math.abs(focusX - FIELD_LEFT) < 430 || Math.abs(focusX - FIELD_RIGHT) < 430) {
+        targetX = focusX - attackDir * 230;
+        targetY = FIELD_MID_Y + side * 360;
+    }
+    targetX = clamp(targetX, FIELD_LEFT + 70, FIELD_RIGHT - 70);
+    targetY = clamp(targetY, FIELD_TOP + 70, FIELD_BOTTOM - 70);
+    // Distância mínima da bola: se o alvo cair perto demais, empurra para fora.
+    const dBall = Math.hypot(targetX - focusX, targetY - focusY);
+    if (dBall < 300) {
+        const push = (300 - Math.max(dBall, 1));
+        targetX += ((targetX - focusX) / Math.max(dBall, 1)) * push;
+        targetY += ((targetY - focusY) / Math.max(dBall, 1)) * push;
+    }
+    // Não atravessa jogadores: desvia de quem estiver no caminho.
+    allPlayers.forEach(pl => {
+        const d = Math.hypot(targetX - pl.x, targetY - pl.y);
+        if (d > 0 && d < 90) { targetX += ((targetX - pl.x) / d) * (90 - d); targetY += ((targetY - pl.y) / d) * (90 - d); }
+    });
+    targetX = clamp(targetX, FIELD_LEFT + 50, FIELD_RIGHT - 50);
+    targetY = clamp(targetY, FIELD_TOP + 50, FIELD_BOTTOM - 50);
+
+    const dx = targetX - referee.x, dy = targetY - referee.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = dist > 520 ? 3.6 : dist > 240 ? 2.7 : 1.9; // corre atrás do lance, anda perto dele
+    const wantVx = dist > 14 ? (dx / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
+    const wantVy = dist > 14 ? (dy / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
+    referee.vx = lerp(referee.vx, wantVx, 0.08);
+    referee.vy = lerp(referee.vy, wantVy, 0.08);
+    referee.x += referee.vx; referee.y += referee.vy;
+    referee.moving = Math.hypot(referee.vx, referee.vy) > 0.35;
+    if (referee.moving) referee.animPhase += 0.32;
+    // Olha para a bola, como um árbitro de verdade.
+    const look = Math.hypot(focusX - referee.x, focusY - referee.y) || 1;
+    referee.facingX = (focusX - referee.x) / look;
+    referee.facingY = (focusY - referee.y) / look;
+    if (referee.cardFlash > 0) referee.cardFlash--;
 }
 
 function awardCard(teamId, player, color) {
     if (!teamId || !player || player.isSentOff) return;
+    referee.cardFlash = 150; referee.cardColor = color === 'red' ? '#FF3B3B' : '#FFD84D'; referee.whistle = 70;
     if (!player.cardState) player.cardState = { yellow: 0, red: false };
     if (color === 'yellow') {
         player.cardState.yellow += 1;
@@ -823,30 +915,121 @@ function drawGoals() {
 }
 
 function drawReferee() {
-    const refX = referee.x;
-    const refY = referee.y;
-    const armSwing = Math.sin(Date.now() / 160) * 5;
+    // Árbitro no mesmo estilo voxel dos jogadores: camisa preta de árbitro com
+    // faixa no peito, calção preto, meião preto, apito no cordão e cartões no
+    // bolso (o cartão sobe na mão quando ele aplica um, via referee.cardFlash).
+    const s = persp(referee.y) * 1.35;
+    const x = referee.x, y = referee.y;
+    const swing = referee.moving ? Math.sin(referee.animPhase) * 6 * s : 0;
+    const skin = '#c88958', hair = '#241a12';
+    const shirt = '#15151c', shorts = '#0b0b10', trim = '#FFEA00';
 
-    ctx.save();
-    ctx.translate(refX, refY);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath(); ctx.ellipse(0, 9, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath(); ctx.ellipse(x, y + 17 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
 
-    ctx.strokeStyle = '#f7f5ec';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, -12, 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, 10); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(-12, 4 + armSwing * 0.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(5, -3); ctx.lineTo(12, 4 - armSwing * 0.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-3, 10); ctx.lineTo(-7, 20); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(3, 10); ctx.lineTo(7, 20); ctx.stroke();
+    const legW = 3.4 * s, legH = 7.6 * s, shoeH = 3.2 * s;
+    const legLx = x - 4.7 * s, legLy = y + 6 * s + swing * 0.3;
+    const legRx = x + 1.3 * s, legRy = y + 6 * s - swing * 0.3;
+    voxelBlock(ctx, legLx, legLy, legW, legH, '#15151c');
+    voxelBlock(ctx, legRx, legRy, legW, legH, '#15151c');
+    voxelBlock(ctx, legLx - 0.3 * s, legLy + legH, legW + 0.6 * s, shoeH, '#000000', 8, 30);
+    voxelBlock(ctx, legRx - 0.3 * s, legRy + legH, legW + 0.6 * s, shoeH, '#000000', 8, 30);
 
-    ctx.strokeStyle = '#f2c94c';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, -12, 2.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(7, -10); ctx.lineTo(13, -12); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(13, -12); ctx.lineTo(13, -16); ctx.stroke();
-    ctx.restore();
+    const bodyW = 14 * s, bodyH = 16 * s, bodyX = x - bodyW / 2, bodyY = y - 12 * s;
+    voxelBlock(ctx, bodyX, bodyY, bodyW, bodyH, shirt, 30, 18);
+    // faixa de árbitro + escudo no peito
+    ctx.fillStyle = trim;
+    ctx.fillRect(bodyX, y - 9 * s, bodyW, 2.2 * s);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 2.4 * s, y - 6.4 * s, 3.2 * s, 3.8 * s);
+    ctx.fillStyle = '#c40000';
+    ctx.fillRect(x + 3.1 * s, y - 5.8 * s, 1.8 * s, 1.4 * s);
+    // cordão do apito
+    ctx.strokeStyle = '#dddddd'; ctx.lineWidth = Math.max(1, 0.8 * s);
+    ctx.beginPath(); ctx.moveTo(x - 2.6 * s, y - 11 * s); ctx.lineTo(x, y - 4.6 * s); ctx.lineTo(x + 2.6 * s, y - 11 * s); ctx.stroke();
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillRect(x - 1.4 * s, y - 4.8 * s, 2.8 * s, 1.8 * s);
+
+    voxelBlock(ctx, x - 6 * s, y + 2 * s, 12 * s, 6 * s, shorts, 26, 16);
+
+    const armW = 3 * s, armH = 9 * s;
+    const showingCard = referee.cardFlash > 0;
+    const armSwing = referee.moving ? Math.sin(referee.animPhase + Math.PI) * 4 * s : 0;
+    const armLx = x - 9.5 * s, armLy = y - 9 * s + armSwing * 0.3;
+    voxelBlock(ctx, armLx, armLy, armW, armH, shirt, 30, 18);
+    voxelBlock(ctx, armLx, armLy + armH - 1 * s, armW, 3 * s, skin, 18, 20);
+    if (showingCard) {
+        // braço direito erguido mostrando o cartão
+        const armRx = x + 6.5 * s, armRy = y - 21 * s;
+        voxelBlock(ctx, armRx, armRy, armW, 12 * s, shirt, 30, 18);
+        voxelBlock(ctx, armRx, armRy - 3 * s, armW, 3 * s, skin, 18, 20);
+        ctx.fillStyle = referee.cardColor;
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
+        ctx.fillRect(armRx - 0.6 * s, armRy - 10.5 * s, 4.4 * s, 6.4 * s);
+        ctx.strokeRect(armRx - 0.6 * s, armRy - 10.5 * s, 4.4 * s, 6.4 * s);
+    } else {
+        const armRx = x + 6.5 * s, armRy = y - 9 * s - armSwing * 0.3;
+        voxelBlock(ctx, armRx, armRy, armW, armH, shirt, 30, 18);
+        voxelBlock(ctx, armRx, armRy + armH - 1 * s, armW, 3 * s, skin, 18, 20);
+    }
+
+    const headW = 10.5 * s, headH = 9.5 * s;
+    const headX = x - headW / 2, headY = y - 21 * s;
+    voxelBlock(ctx, headX, headY, headW, headH, skin, 18, 18);
+    voxelBlock(ctx, headX - 0.4 * s, headY - 4.2 * s + 0.8 * s, headW + 0.8 * s, 4.2 * s, hair, 22, 24);
+    if (s > 0.85) {
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        const eyeY = headY + headH * 0.52, eyeDx = headW * 0.22;
+        ctx.fillRect(x - eyeDx - 0.6 * s, eyeY, 1.2 * s, 1.2 * s);
+        ctx.fillRect(x + eyeDx - 0.6 * s, eyeY, 1.2 * s, 1.2 * s);
+    }
+    if (referee.whistle > 0) {
+        referee.whistle--;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.font = `${8 * s}px "Press Start 2P"`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('♪', x + 10 * s, y - 27 * s);
+    }
+}
+
+// ======================================================
+// UNIFORME DO GOLEIRO
+// ======================================================
+// Camisa e calção do goleiro sempre diferentes do time de linha dele, do
+// adversário e do outro goleiro: escolhe da paleta o par com maior distância
+// de cor para os uniformes em campo (e para o goleiro já escolhido).
+const GK_KIT_PALETTE = [
+    { shirt: '#ffe600', shorts: '#111111', sock: '#ffe600', trim: '#111111' },
+    { shirt: '#ff7a00', shorts: '#101828', sock: '#ff7a00', trim: '#101828' },
+    { shirt: '#00d5ff', shorts: '#071f4d', sock: '#00d5ff', trim: '#071f4d' },
+    { shirt: '#ff2fb3', shorts: '#160a24', sock: '#ff2fb3', trim: '#160a24' },
+    { shirt: '#7dff00', shorts: '#2b1055', sock: '#7dff00', trim: '#2b1055' },
+    { shirt: '#ffffff', shorts: '#c40000', sock: '#ffffff', trim: '#c40000' },
+    { shirt: '#6a00ff', shorts: '#ffe600', sock: '#6a00ff', trim: '#ffe600' }, // roxo: preto é do juiz
+    { shirt: '#00c853', shorts: '#ffffff', sock: '#00c853', trim: '#ffffff' }
+];
+function hexRgb(hex) {
+    const n = parseInt(String(hex || '#000000').replace('#', ''), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function colorDistance(a, b) {
+    const x = hexRgb(a), y = hexRgb(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+function goalkeeperKitFor(teamData, oppData, otherGkKit) {
+    const avoidShirts = [teamData && teamData.shirt, oppData && oppData.shirt, otherGkKit && otherGkKit.shirt].filter(Boolean);
+    const avoidShorts = [teamData && teamData.shorts, oppData && oppData.shorts, otherGkKit && otherGkKit.shorts].filter(Boolean);
+    let best = GK_KIT_PALETTE[0], bestScore = -Infinity;
+    GK_KIT_PALETTE.forEach(kit => {
+        const shirtScore = Math.min(...avoidShirts.map(c => colorDistance(kit.shirt, c)));
+        const shortsScore = Math.min(...avoidShorts.map(c => colorDistance(kit.shorts, c)));
+        const score = shirtScore * 1.6 + shortsScore;
+        if (score > bestScore) { bestScore = score; best = kit; }
+    });
+    return best;
+}
+function kitForPlayerSlot(teamData, oppData, role, otherGkKit) {
+    return role === 'GK' ? goalkeeperKitFor(teamData, oppData, otherGkKit) : teamData;
 }
 
 // ======================================================
@@ -910,16 +1093,20 @@ function finishMatchSetup() {
     matchStarters[2] = lineup2.starters.map(e => e.player);
     teamSubsUsed[1] = 0; teamSubsUsed[2] = 0;
 
+    const gkKit1 = goalkeeperKitFor(myTeamData, oppTeamData, null);
+    const gkKit2 = goalkeeperKitFor(oppTeamData, myTeamData, gkKit1);
     lineup1.starters.forEach((entry, i) => {
         const f = entry.slot;
-        const pl = new Player(myTeamData.shirt, myTeamData.shorts, myTeamData.sock, myTeamData.trim, 1, f.role, f.p[0], f.p[1], entry.player);
+        const kit = f.role === 'GK' ? gkKit1 : myTeamData;
+        const pl = new Player(kit.shirt, kit.shorts, kit.sock, kit.trim, 1, f.role, f.p[0], f.p[1], entry.player);
         pl.x = FIELD_MID_X - 60; pl.y = WORLD_H + 40 + i * 40;
         pl.lineupX = FIELD_MID_X - 60; pl.lineupY = fy(0.15) + i * 32;
         allPlayers.push(pl);
     });
     lineup2.starters.forEach((entry, i) => {
         const f = entry.slot;
-        const pl = new Player(oppTeamData.shirt, oppTeamData.shorts, oppTeamData.sock, oppTeamData.trim, 2, f.role, f.p[0], f.p[1], entry.player);
+        const kit = f.role === 'GK' ? gkKit2 : oppTeamData;
+        const pl = new Player(kit.shirt, kit.shorts, kit.sock, kit.trim, 2, f.role, f.p[0], f.p[1], entry.player);
         pl.x = FIELD_MID_X + 60; pl.y = WORLD_H + 40 + i * 40;
         pl.lineupX = FIELD_MID_X + 60; pl.lineupY = fy(0.15) + i * 32;
         allPlayers.push(pl);
@@ -947,7 +1134,12 @@ function giveKickoffPossession(team) {
             if (d < bestDist) { bestDist = d; best = p; }
         }
     });
-    if (best) assignBallOwner(best);
+    if (best) {
+        assignBallOwner(best);
+        // Saída humana parada não trava a partida: sem tecla por ~6s, o
+        // jogador toca a bola sozinho (qualquer tecla zera o relógio).
+        if (team === 1 && gameMode === 'PVC') ball.kickoffIdleTimer = 360;
+    }
 }
 
 // Substituição automática de intervalo: o titular de linha mais desgastado (menor
@@ -1099,12 +1291,7 @@ function step() {
     else if (matchState === 'INTRO_WALK' || matchState === 'INTRO_LINEUP' || matchState === 'INTRO_ROSTERS' || matchState === 'INTRO_DISPERSE') updateCamera(FIELD_MID_X, fy(0.15) + 150, 0.05);
     else updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
 
-    if (matchState === 'PLAYING') {
-        const targetRefX = ball.owner ? ball.owner.x : ball.x;
-        const targetRefY = ball.owner ? ball.owner.y : ball.y;
-        referee.x = lerp(referee.x, clamp(targetRefX, FIELD_LEFT + 120, FIELD_RIGHT - 120), 0.04);
-        referee.y = lerp(referee.y, clamp(targetRefY, FIELD_TOP + 120, FIELD_BOTTOM - 120), 0.04);
-    }
+    if (matchState === 'PLAYING') updateReferee();
 
     ctx.save();
     let shakeDx = 0, shakeDy = 0;
@@ -1129,6 +1316,21 @@ function step() {
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
     } else if (matchState === 'PLAYING') {
+        // Watchdogs anti soft-lock (quadros, não relógio de parede):
+        if (isGoalScored) {
+            if (goalResetTimer > 0) goalResetTimer--;
+            if (goalResetTimer <= 0) {
+                resetPositionsForKickoff();
+                isGoalScored = false;
+                celebrationTeamId = null;
+            }
+        } else if (ball.owner && ball.owner.role === 'GK' && ball.gkHoldTimer > 0) {
+            if (--ball.gkHoldTimer <= 0) ball.owner.tryToKickBall('ai');
+        } else if (ball.owner && ball.kickoffIdleTimer > 0) {
+            const anyKey = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || keys.e || keys.s || keys.d || keys.a;
+            if (anyKey) ball.kickoffIdleTimer = 0;
+            else if (--ball.kickoffIdleTimer <= 0) ball.owner.tryToKickBall('ai');
+        }
         ball.update();
 
         if (!isGoalScored) {
@@ -1178,3 +1380,105 @@ function step() {
     if (matchState === 'INTRO_ROSTERS') drawIntroRosters(ctx);
     else drawScreenHUD();
 }
+
+// ======================================================
+// MENU PRINCIPAL V2 — vitrine do jogador + configurações
+// ======================================================
+// À direita, um jogador grande do próprio jogo troca de camisa a cada 30
+// segundos (uniformes reais de seleções/clubes do jogo, com nome e overall).
+// À esquerda, além de iniciar/campeonatos, opções que funcionam de verdade:
+// dificuldade (inteligência da CPU), duração de cada tempo, som, ajuda e
+// rever o trailer. Tudo persistido em localStorage.
+const MENU_SHOWCASE_TEAMS = [
+    ['brazil', 'SELEÇÃO'], ['flamengo', 'CLUBE'], ['argentina', 'SELEÇÃO'],
+    ['palmeiras', 'CLUBE'], ['france', 'SELEÇÃO'], ['corinthians', 'CLUBE'],
+    ['spain', 'SELEÇÃO'], ['fluminense', 'CLUBE'], ['germany', 'SELEÇÃO'],
+    ['bocajuniors', 'CLUBE'], ['portugal', 'SELEÇÃO'], ['saopaulo', 'CLUBE'],
+    ['england', 'SELEÇÃO'], ['riverplate', 'CLUBE'], ['netherlands', 'SELEÇÃO'],
+    ['santos', 'CLUBE']
+].filter(([id]) => teamsData[id]);
+const MENU_SHOWCASE_SECONDS = 30;
+let menuShowcaseIndex = 0;
+let menuShowcaseElapsed = 0;
+
+function renderMenuShowcase() {
+    const wrap = document.getElementById('menu-showcase-player');
+    if (!wrap || MENU_SHOWCASE_TEAMS.length === 0) return;
+    const [id, kind] = MENU_SHOWCASE_TEAMS[menuShowcaseIndex % MENU_SHOWCASE_TEAMS.length];
+    const team = teamsData[id];
+    wrap.innerHTML = spriteSvgForTeam(team);
+    wrap.classList.remove('swap');
+    void wrap.offsetWidth; // reinicia a animação de troca
+    wrap.classList.add('swap');
+    document.getElementById('menu-showcase-team').textContent = team.name;
+    document.getElementById('menu-showcase-meta').textContent = `${kind} · OVR ${team.overall}`;
+    const card = document.querySelector('.menu-showcase');
+    if (card) card.style.boxShadow = `7px 7px 0 #000, 0 0 34px ${team.shirt}55`;
+}
+function nextMenuShowcase() {
+    menuShowcaseIndex = (menuShowcaseIndex + 1) % MENU_SHOWCASE_TEAMS.length;
+    menuShowcaseElapsed = 0;
+    renderMenuShowcase();
+}
+setInterval(() => {
+    const menu = document.getElementById('main-menu');
+    if (!menu || menu.style.display === 'none') return;
+    menuShowcaseElapsed += 0.25;
+    const fill = document.getElementById('menu-showcase-progress-fill');
+    if (fill) fill.style.width = Math.min(100, (menuShowcaseElapsed / MENU_SHOWCASE_SECONDS) * 100) + '%';
+    if (menuShowcaseElapsed >= MENU_SHOWCASE_SECONDS) nextMenuShowcase();
+}, 250);
+const menuShowcaseEl = document.getElementById('menu-showcase-player');
+if (menuShowcaseEl) menuShowcaseEl.addEventListener('click', nextMenuShowcase);
+
+const MENU_DURATION_OPTIONS = [60, 120, 180, 300];
+function refreshMenuSettings() {
+    const diffEl = document.getElementById('menu-difficulty-value');
+    if (diffEl) diffEl.textContent = DIFFICULTY_LEVELS[currentDifficulty].label;
+    const durEl = document.getElementById('menu-duration-value');
+    if (durEl) durEl.textContent = `${HALF_DURATION / 60} MIN / TEMPO`;
+    const soundEl = document.getElementById('menu-sound-value');
+    if (soundEl) soundEl.textContent = GAME_SETTINGS.sound ? 'LIGADO' : 'DESLIGADO';
+}
+function applySoundSetting() {
+    audioManager.setMuted(!GAME_SETTINGS.sound);
+    refreshMenuSettings();
+}
+const btnMenuDifficulty = document.getElementById('btn-menu-difficulty');
+if (btnMenuDifficulty) btnMenuDifficulty.addEventListener('click', () => {
+    const order = ['FACIL', 'MEDIO', 'DIFICIL', 'SUPER'];
+    currentDifficulty = order[(order.indexOf(currentDifficulty) + 1) % order.length];
+    GAME_SETTINGS.difficulty = currentDifficulty;
+    saveGameSettings(); refreshMenuSettings();
+});
+const btnMenuDuration = document.getElementById('btn-menu-duration');
+if (btnMenuDuration) btnMenuDuration.addEventListener('click', () => {
+    const i = MENU_DURATION_OPTIONS.indexOf(HALF_DURATION);
+    HALF_DURATION = MENU_DURATION_OPTIONS[(i + 1) % MENU_DURATION_OPTIONS.length];
+    GAME_SETTINGS.halfDuration = HALF_DURATION;
+    saveGameSettings(); refreshMenuSettings();
+});
+const btnMenuSound = document.getElementById('btn-menu-sound');
+if (btnMenuSound) btnMenuSound.addEventListener('click', () => {
+    GAME_SETTINGS.sound = !GAME_SETTINGS.sound;
+    saveGameSettings(); applySoundSetting();
+    if (GAME_SETTINGS.sound) playMenuMusic();
+});
+const btnMenuControls = document.getElementById('btn-menu-controls');
+if (btnMenuControls) btnMenuControls.addEventListener('click', () => {
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('controls-help').style.display = 'flex';
+});
+const btnControlsBack = document.getElementById('btn-controls-back');
+if (btnControlsBack) btnControlsBack.addEventListener('click', () => {
+    document.getElementById('controls-help').style.display = 'none';
+    document.getElementById('main-menu').style.display = 'flex';
+});
+const btnMenuTrailer = document.getElementById('btn-menu-trailer');
+if (btnMenuTrailer) btnMenuTrailer.addEventListener('click', () => {
+    document.getElementById('main-menu').style.display = 'none';
+    if (typeof restartTrailer === 'function') restartTrailer();
+});
+renderMenuShowcase();
+refreshMenuSettings();
+applySoundSetting();

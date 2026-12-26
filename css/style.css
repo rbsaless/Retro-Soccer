@@ -10,7 +10,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
+    height: 100dvh;
     font-family: 'Press Start 2P', monospace;
     overflow: hidden;
 }
@@ -18,8 +18,10 @@ body {
 #game-container {
     position: relative;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.9), 0 0 0 2px #333;
-    max-width: 100%;
-    max-height: 100vh;
+    /* Cabe inteiro na janela, inclusive baixa (ex.: 1168x553): escala
+       mantendo a proporção 900x600 em vez de cortar topo/rodapé. */
+    width: min(900px, 100vw, 150dvh);
+    aspect-ratio: 3 / 2;
     border-radius: 6px;
     overflow: hidden;
 }
@@ -28,7 +30,8 @@ canvas {
     background-color: #1e7540;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
-    max-width: 100%;
+    width: 100%;
+    height: 100%;
     display: block;
 }
 
@@ -39,10 +42,12 @@ canvas {
     background: linear-gradient(180deg, rgba(5,10,5,0.92) 0%, rgba(0,0,0,0.96) 100%);
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     align-items: center;
     z-index: 100;
     text-align: center;
+    overflow-y: auto;
+    padding: 10px 12px;
 }
 
 .stadium-glow {
@@ -608,7 +613,7 @@ canvas {
 /* --- CONTROLE DE VELOCIDADE (CPU vs CPU) --- */
 #speed-controls {
     position: absolute;
-    top: 88px;
+    top: 66px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 90;
@@ -787,8 +792,8 @@ canvas {
 /* --- BOTÃO DE PAUSA --- */
 #btn-pause {
     position: absolute;
-    top: 88px;
-    left: 10px;
+    top: 12px;
+    right: 12px;
     z-index: 90;
     font-family: 'Press Start 2P', monospace;
     font-size: 14px;
@@ -834,4 +839,105 @@ canvas {
 .skip-trailer-btn:active {
     transform: translate(1px, 1px);
     box-shadow: 0px 0px 0px #000000;
+}
+
+/* --- MENU PRINCIPAL V2: opções à esquerda, jogador grande à direita --- */
+.main-menu-v2 { justify-content: center; padding: 12px 34px; }
+.menu-layout { position: relative; z-index: 2; width: 100%; max-width: 880px; display: grid; grid-template-columns: minmax(330px, 1fr) minmax(280px, 0.82fr); gap: 34px; align-items: center; }
+.menu-left { text-align: left; }
+.menu-title-v2 { text-align: left; font-size: 30px; line-height: 1.25; margin-bottom: 16px; }
+.menu-buttons-v2 { gap: 7px; align-items: stretch; }
+.menu-buttons-v2 .menu-btn { justify-content: flex-start; font-size: 11px; padding: 9px 16px; text-align: left; }
+.menu-buttons-v2 .menu-btn span { color: #FFEA00; }
+.menu-buttons-v2 .menu-btn:hover span { color: #000; }
+.menu-footer-v2 { margin-top: 12px; font-size: 8px; line-height: 1.6; }
+.menu-showcase { position: relative; border: 3px solid rgba(255,255,255,.9); background: linear-gradient(180deg, rgba(35,90,45,.88), rgba(5,25,12,.94)); box-shadow: 7px 7px 0 #000, 0 0 34px rgba(255,234,0,.18); padding: 16px 18px 14px; overflow: hidden; }
+.menu-showcase::before { content: ""; position: absolute; inset: auto -20% -42% -20%; height: 62%; background: repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 34px, rgba(0,0,0,.08) 34px 68px); transform: perspective(240px) rotateX(58deg); transform-origin: bottom; }
+.menu-showcase-kicker { position: relative; z-index: 2; color: #FFEA00; font-size: 10px; letter-spacing: 2px; }
+.menu-showcase-stage { position: relative; z-index: 2; height: 318px; display: flex; align-items: flex-end; justify-content: center; }
+.menu-showcase-glow { position: absolute; width: 300px; height: 300px; top: 2px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.34), rgba(255,234,0,.12) 45%, transparent 70%); }
+.menu-showcase-player { position: relative; width: 238px; height: 298px; cursor: pointer; filter: drop-shadow(7px 7px 0 rgba(0,0,0,.45)); animation: menuPlayerBob 1.15s ease-in-out infinite alternate; }
+.menu-showcase-player svg { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.menu-showcase-player.swap { animation: menuPlayerSwap .55s ease both; }
+@keyframes menuPlayerBob { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+@keyframes menuPlayerSwap { 0% { opacity: 0; transform: translateX(54px) scale(.94); } 100% { opacity: 1; transform: translateX(0) scale(1); } }
+.menu-showcase-shadow { position: absolute; bottom: 4px; width: 170px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.48); filter: blur(3px); }
+.menu-showcase-ball { position: absolute; right: 42px; bottom: 8px; font-size: 38px; filter: drop-shadow(3px 4px 0 rgba(0,0,0,.45)); animation: menuBallBounce .72s ease-in-out infinite alternate; }
+@keyframes menuBallBounce { from { transform: translateY(0) rotate(-8deg); } to { transform: translateY(-13px) rotate(12deg); } }
+.menu-showcase-team { position: relative; z-index: 2; color: #fff; font-size: 20px; line-height: 1.35; text-shadow: 3px 3px 0 #000; margin-top: 4px; }
+.menu-showcase-meta { position: relative; z-index: 2; font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 2px; color: #c9b6ff; font-size: 14px; margin: 5px 0 12px; }
+.menu-showcase-progress { position: relative; z-index: 2; height: 7px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.65); overflow: hidden; }
+#menu-showcase-progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, #2fa845, #FFEA00); }
+.menu-showcase-hint { position: relative; z-index: 2; font-family: 'Rajdhani', sans-serif; color: rgba(255,255,255,.72); font-size: 12px; margin-top: 7px; }
+@media (max-width: 760px) {
+  .main-menu-v2 { padding: 12px; overflow-y: auto; justify-content: flex-start; }
+  .menu-layout { grid-template-columns: 1fr; gap: 16px; }
+  .menu-title-v2 { font-size: 25px; text-align: center; }
+  .menu-showcase-stage { height: 220px; }
+  .menu-showcase-player { width: 164px; height: 205px; }
+}
+
+/* --- AJUDA / CONTROLES --- */
+.controls-card { width: 82%; max-width: 620px; background: linear-gradient(180deg, rgba(20,20,20,.96), rgba(0,0,0,.96)); border: 3px solid #fff; box-shadow: 5px 5px 0 #000; padding: 20px 26px; color: #fff; font-family: 'Rajdhani', sans-serif; font-size: 17px; text-align: left; }
+.controls-card div { display: flex; gap: 18px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.14); }
+.controls-card b { min-width: 118px; color: #FFEA00; font-family: 'Press Start 2P', monospace; font-size: 11px; padding-top: 3px; }
+.controls-card p { margin-top: 16px; line-height: 1.45; color: #d9d2ff; }
+
+/* Dificuldade: descrição da inteligência de cada nível */
+.diff-btn { flex-direction: column; gap: 7px; }
+.diff-btn small { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: .4px; color: rgba(255,255,255,.88); }
+.diff-btn:hover small { color: #222; }
+#difficulty-selection .menu-buttons { gap: 11px; width: min(560px, 88%); }
+#difficulty-selection .menu-btn { padding: 12px 20px; }
+
+/* --- ESCALAÇÃO COMPACTA: os 11 titulares cabem sem rolar --- */
+#lineup-screen { justify-content: flex-start; padding: 14px 18px 12px; overflow: hidden; }
+#lineup-screen .menu-title { margin-bottom: 4px !important; }
+.lineup-subtitle { margin-bottom: 10px; font-size: 14px; }
+.lineup-wrapper { flex: 1 1 auto; min-height: 0; width: 97%; max-width: 860px; max-height: none; overflow: hidden; padding: 2px 4px; }
+.lineup-columns { height: 100%; gap: 14px; }
+.lineup-col { min-height: 0; display: flex; flex-direction: column; }
+.lineup-col-title { padding-bottom: 5px; margin-bottom: 5px; font-size: 9px; }
+.lineup-list { gap: 4px; min-height: 0; }
+.lineup-row { padding: 3px 8px; gap: 8px; min-height: 34px; }
+.lineup-row-badge { width: 25px; height: 25px; font-size: 5px; border-width: 1px; }
+.lineup-row-info { gap: 0; }
+.lineup-row-name { font-size: 13px; line-height: 1.05; }
+.lineup-row-sub { font-size: 9px; line-height: 1.05; }
+.lineup-row-ovr { font-size: 11px; }
+.lineup-row-btn { font-size: 6px; padding: 6px 7px; }
+.lineup-list-single { height: 100%; max-width: 860px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 5px 14px; overflow: hidden; }
+.lineup-actions { margin-top: 10px; gap: 10px; }
+.lineup-action-btn { font-size: 10px; padding: 10px 16px; }
+@media (max-height: 640px) {
+  .lineup-row { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+  .lineup-row-badge { width: 22px; height: 22px; }
+  .lineup-row-name { font-size: 12px; }
+}
+
+/* Escalação sempre em duas colunas: os 11 + reservas cabem sem rolar. */
+@media (max-width: 720px) {
+  #lineup-screen .lineup-columns { grid-template-columns: 1fr 1fr; }
+  #lineup-screen .lineup-list-single { grid-template-columns: 1fr 1fr; }
+}
+
+/* --- JANELA BAIXA: tudo cabe sem cortar título nem botão --- */
+@media (max-height: 640px) {
+  .menu-title { font-size: 26px; margin-bottom: 18px; line-height: 1.35; }
+  .menu-title .subtitle { font-size: 12px; }
+  .menu-buttons { gap: 8px; }
+  .menu-btn { padding: 10px 18px; font-size: 12px; }
+  .main-menu-v2 { padding: 8px 26px; }
+  .menu-title-v2 { font-size: 24px; margin-bottom: 10px; }
+  .menu-buttons-v2 .menu-btn { padding: 7px 14px; font-size: 10px; }
+  .menu-footer-v2 { margin-top: 8px; }
+  .menu-showcase { padding: 10px 14px 9px; }
+  .menu-showcase-stage { height: 238px; }
+  .menu-showcase-player { width: 178px; height: 223px; }
+  .menu-showcase-team { font-size: 16px; }
+  .menu-showcase-meta { margin: 3px 0 8px; }
+  .controls-card { padding: 12px 20px; font-size: 15px; }
+  .controls-card div { padding: 4px 0; }
+  /* PULAR sai de cima do título do trailer: vai para o canto inferior. */
+  .skip-trailer-btn { top: auto; bottom: 12px; right: 12px; }
 }

@@ -9,6 +9,8 @@ const ball = {
     owner: null,
     intendedReceiver: null,
     gkHands: false,
+    gkHoldTimer: 0,      // quadros restantes p/ o goleiro repor a bola (watchdog)
+    kickoffIdleTimer: 0, // saída de bola humana parada: repõe sozinha após ~6s
 
     update() {
         if (isGoalScored) return;
@@ -109,6 +111,7 @@ function registerGoal(scoringTeam, side) {
     if (scoringTeam === 1) { scoreMyTeam++; matchMessage = `GOOOOAL! ${myTeamData.name}!`; }
     else { scoreOppTeam++; matchMessage = `GOOOOAL! ${oppTeamData.name}!`; }
     messageTimer = 150;
+    lastGoalTeam = scoringTeam; lastGoalTimer = 240; // placar destaca quem fez o gol
 
     // Posiciona os jogadores do time que marcou em roda de comemoração e solta
     // o confete — animação definida em animacao.js (celebrateGoal), reaproveitada
@@ -120,11 +123,11 @@ function registerGoal(scoringTeam, side) {
     // O time que sofreu o gol é quem repõe a bola em jogo.
     kickoffTeam = scoringTeam === 1 ? 2 : 1;
 
-    setTimeout(() => {
-        resetPositionsForKickoff();
-        isGoalScored = false;
-        celebrationTeamId = null;
-    }, 2600);
+    // Reposição por timer de quadros (não setTimeout): pausar durante a
+    // comemoração não pode cancelar a saída de bola. O step() da partida
+    // decrementa goalResetTimer e sempre volta ao meio-campo. No trailer
+    // (matchState != PLAYING) não há reposição: a cena cuida de si.
+    goalResetTimer = (matchState === 'PLAYING') ? 150 : 0;
 }
 
 function assignBallOwner(player) {
@@ -141,5 +144,13 @@ function assignBallOwner(player) {
     // ~0,5s e o portador era forçado a se livrar da bola quase ao recebê-la.)
     const dri = (player.attrs && player.attrs.DRI) || 55;
     player.dribbleTimer = Math.round(45 + (dri / 99) * 75 + Math.random() * 25);
-    player.decisionCooldown = ball.gkHands ? 50 : 16; // mãos: tempo de olhar e distribuir
+    // Tempo de reação da CPU ao receber a bola, conforme a inteligência do
+    // nível (humano e CPU vs CPU mantêm o padrão).
+    const react = (typeof cpuDifficultyFor === 'function') ? cpuDifficultyFor(player).reactionFrames : 16;
+    player.decisionCooldown = ball.gkHands ? Math.max(28, react + 22) : Math.max(5, react);
+    // Watchdog do goleiro: com a bola nas mãos repõe em até ~4s; com a bola
+    // no pé (recebeu passe), até ~6s. Vale p/ CPU e p/ goleiro humano, que
+    // antes ficava segurando a bola para sempre se ninguém apertasse tecla.
+    ball.gkHoldTimer = player.role === 'GK' ? (ball.gkHands ? 240 : 360) : 0;
+    ball.kickoffIdleTimer = 0;
 }
