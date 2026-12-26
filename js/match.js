@@ -122,7 +122,7 @@ window.addEventListener('keydown', (e) => {
 // ======================================================
 // MENUS, DIFICULDADE E FORMAÇÃO TÁTICA
 // ======================================================
-let gameMode = 'PVC'; 
+let gameMode = 'PVC'; // 'PVC' jogando · 'COACH' treinador (CPU controla) · 'CVC' assistir
 let gameSpeed = 1;
 
 let currentDifficulty = 'MEDIO'; // validado logo abaixo, depois da tabela de níveis
@@ -154,8 +154,9 @@ const DIFFICULTY_LEVELS = {
                  anticipation: 1.15, passErrorMod: 0.45, shotErrorMod: 0.42, tackleMod: 1.2, gkReading: 1.14 }
 };
 if (DIFFICULTY_LEVELS[GAME_SETTINGS.difficulty]) currentDifficulty = GAME_SETTINGS.difficulty;
+function isHumanPlaying() { return gameMode === 'PVC' && !technicalAreaOpen; }
 function cpuDifficultyFor(player) {
-    return (gameMode === 'PVC' && player && player.teamId === 2)
+    return ((gameMode === 'PVC' || gameMode === 'COACH') && player && player.teamId === 2)
         ? DIFFICULTY_LEVELS[currentDifficulty]
         : DIFFICULTY_LEVELS.MEDIO;
 }
@@ -182,6 +183,13 @@ document.getElementById('btn-about').addEventListener('click', (e) => {
 
 document.getElementById('btn-mode-pvc').addEventListener('click', () => {
     gameMode = 'PVC';
+    pendingModeForDiff = 'FRIENDLY';
+    document.getElementById('mode-selection').style.display = 'none';
+    document.getElementById('difficulty-selection').style.display = 'flex';
+});
+
+document.getElementById('btn-mode-coach').addEventListener('click', () => {
+    gameMode = 'COACH';
     pendingModeForDiff = 'FRIENDLY';
     document.getElementById('mode-selection').style.display = 'none';
     document.getElementById('difficulty-selection').style.display = 'flex';
@@ -439,7 +447,7 @@ function handleTeamChosen(id) {
         oppTeamData = teamsData[id];
         oppTeamId = id;
         document.getElementById('team-selection').style.display = 'none';
-        if (gameMode === 'CVC') {
+        if (gameMode === 'CVC' || gameMode === 'COACH') {
             gameSpeed = 1;
             document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
             document.getElementById('btn-speed-1').classList.add('active');
@@ -493,7 +501,7 @@ document.getElementById('btn-team-back').addEventListener('click', () => {
     }
 
     // selectionStep === 1
-    if (gameMode === 'PVC') {
+    if (gameMode === 'PVC' || gameMode === 'COACH') {
         document.getElementById('difficulty-selection').style.display = 'flex';
     } else {
         document.getElementById('mode-selection').style.display = 'flex';
@@ -531,6 +539,7 @@ document.getElementById('btn-next-half').addEventListener('click', () => {
         kickoffTeam = kickoffTeam === 1 ? 2 : 1;
         allPlayers.forEach(p => {
             p.baseX = FIELD_LEFT + FIELD_RIGHT - p.baseX;
+            if (p.targetBaseX != null) p.targetBaseX = FIELD_LEFT + FIELD_RIGHT - p.targetBaseX;
             p.attackDir = (p.teamId === teamDefendingLeft) ? 1 : -1;
         });
 
@@ -538,6 +547,7 @@ document.getElementById('btn-next-half').addEventListener('click', () => {
         resetPositionsForKickoff();
         document.getElementById('stats-screen').style.display = 'none';
         matchState = 'PLAYING';
+        showPauseButton(); showTechnicalButton();
     } else {
         if (tournamentPendingCallback) {
             const cb = tournamentPendingCallback;
@@ -577,9 +587,15 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyS') keys.s = true;
     if (e.code === 'KeyD') keys.d = true;
     if (e.code === 'KeyA') keys.a = true;
+    if (e.code === 'KeyT') {
+        e.preventDefault();
+        if (!e.repeat) toggleTechnicalArea();
+        return;
+    }
     if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
-        if (matchState === 'PAUSED') resumeGame();
+        if (technicalAreaOpen) { closeTechnicalArea(true); pauseGame(); }
+        else if (matchState === 'PAUSED') resumeGame();
         else if (canPause()) pauseGame();
     }
 });
@@ -612,12 +628,15 @@ function hidePauseButton() { if (pauseBtnEl) pauseBtnEl.style.display = 'none'; 
 
 function pauseGame() {
     if (!canPause()) return;
+    if (technicalAreaOpen) closeTechnicalArea(true);
     matchStateBeforePause = matchState;
     matchState = 'PAUSED';
     if (pauseOverlayEl) pauseOverlayEl.style.display = 'flex';
     // Escalação/substituições só fazem sentido pra quem está controlando um time (modo 1 Jogador)
     const btnLineup = document.getElementById('btn-pause-lineup');
-    if (btnLineup) btnLineup.style.display = (gameMode === 'PVC' && allPlayers.length > 0) ? 'flex' : 'none';
+    if (btnLineup) btnLineup.style.display = 'none';
+    const btnTech = document.getElementById('btn-pause-technical');
+    if (btnTech) btnTech.style.display = ((gameMode === 'PVC' || gameMode === 'COACH') && matchStateBeforePause === 'PLAYING') ? 'flex' : 'none';
 }
 
 function resumeGame() {
@@ -629,6 +648,11 @@ function resumeGame() {
 }
 
 if (pauseBtnEl) pauseBtnEl.addEventListener('click', pauseGame);
+const btnPauseTechnicalEl = document.getElementById('btn-pause-technical');
+if (btnPauseTechnicalEl) btnPauseTechnicalEl.addEventListener('click', () => {
+    resumeGame();
+    openTechnicalArea();
+});
 const btnResumeEl = document.getElementById('btn-resume');
 if (btnResumeEl) btnResumeEl.addEventListener('click', resumeGame);
 const btnPauseExitEl = document.getElementById('btn-pause-exit');
@@ -1083,7 +1107,7 @@ function finishMatchSetup() {
     // time 1 na tela de Escalação (pra esta mesma formação/time), usa a escolha
     // dele; caso contrário (CPU vs CPU, torneios, ou nenhuma escalação salva),
     // cai no automático: melhor jogador do elenco por posição exigida na formação.
-    const useManualLineup1 = gameMode === 'PVC' && manualLineup1 && manualLineup1.length === form1.length &&
+    const useManualLineup1 = (gameMode === 'PVC' || gameMode === 'COACH') && manualLineup1 && manualLineup1.length === form1.length &&
         manualLineupTeamId === myTeamId && manualLineupFormation === playerFormation;
     const lineup1 = useManualLineup1 ? pickStartersFromManual(squad1, form1, manualLineup1) : pickStartersFromSquad(squad1, form1);
     const lineup2 = pickStartersFromSquad(squad2, form2);
@@ -1100,6 +1124,7 @@ function finishMatchSetup() {
         const kit = f.role === 'GK' ? gkKit1 : myTeamData;
         const pl = new Player(kit.shirt, kit.shorts, kit.sock, kit.trim, 1, f.role, f.p[0], f.p[1], entry.player);
         pl.x = FIELD_MID_X - 60; pl.y = WORLD_H + 40 + i * 40;
+        pl.slotIndex = i;
         pl.lineupX = FIELD_MID_X - 60; pl.lineupY = fy(0.15) + i * 32;
         allPlayers.push(pl);
     });
@@ -1108,6 +1133,7 @@ function finishMatchSetup() {
         const kit = f.role === 'GK' ? gkKit2 : oppTeamData;
         const pl = new Player(kit.shirt, kit.shorts, kit.sock, kit.trim, 2, f.role, f.p[0], f.p[1], entry.player);
         pl.x = FIELD_MID_X + 60; pl.y = WORLD_H + 40 + i * 40;
+        pl.slotIndex = i;
         pl.lineupX = FIELD_MID_X + 60; pl.lineupY = fy(0.15) + i * 32;
         allPlayers.push(pl);
     });
@@ -1115,6 +1141,7 @@ function finishMatchSetup() {
     matchState = 'INTRO_WALK';
     matchTimer = HALF_DURATION;
     showPauseButton();
+    showTechnicalButton();
 }
 
 // Garante que, no momento do pontapé inicial, nenhum jogador de linha fique no campo de ataque
@@ -1138,7 +1165,7 @@ function giveKickoffPossession(team) {
         assignBallOwner(best);
         // Saída humana parada não trava a partida: sem tecla por ~6s, o
         // jogador toca a bola sozinho (qualquer tecla zera o relógio).
-        if (team === 1 && gameMode === 'PVC') ball.kickoffIdleTimer = 360;
+        if (team === 1 && isHumanPlaying()) ball.kickoffIdleTimer = 360;
     }
 }
 
@@ -1191,7 +1218,9 @@ function resetPositionsForKickoff() {
 }
 
 function showStatsScreen() {
+    settleTechnicalAreaForTransition(currentHalf !== 1);
     hidePauseButton();
+    hideTechnicalButton();
     document.getElementById('stats-screen').style.display = 'flex';
     document.getElementById('stats-title').innerText = currentHalf === 1 ? "FIM DO 1º TEMPO" : "FIM DE JOGO";
     document.getElementById('btn-next-half').innerText = currentHalf === 1 ? "INICIAR 2º TEMPO" : (tournamentPendingCallback ? "VOLTAR AO TORNEIO" : "NOVA PARTIDA");
@@ -1270,7 +1299,7 @@ function gameLoop() {
         return;
     }
 
-    const steps = (gameMode === 'CVC') ? gameSpeed : 1;
+    const steps = (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
     for (let i = 0; i < steps; i++) step();
 
     requestAnimationFrame(gameLoop);
@@ -1316,6 +1345,17 @@ function step() {
         allPlayers.sort((a, b) => a.y - b.y);
         allPlayers.forEach(p => p.draw(ctx));
     } else if (matchState === 'PLAYING') {
+        // Esquema novo (área técnica): posição-base desliza, sem teleporte.
+        allPlayers.forEach(p => {
+            if (p.targetBaseX != null) {
+                p.baseX = lerp(p.baseX, p.targetBaseX, 0.035);
+                p.baseY = lerp(p.baseY, p.targetBaseY, 0.035);
+                if (Math.hypot(p.baseX - p.targetBaseX, p.baseY - p.targetBaseY) < 1.5) {
+                    p.baseX = p.targetBaseX; p.baseY = p.targetBaseY;
+                    p.targetBaseX = null; p.targetBaseY = null;
+                }
+            }
+        });
         // Watchdogs anti soft-lock (quadros, não relógio de parede):
         if (isGoalScored) {
             if (goalResetTimer > 0) goalResetTimer--;
@@ -1345,7 +1385,7 @@ function step() {
             }
         }
 
-        if (gameMode === 'PVC') {
+        if (isHumanPlaying()) {
             if (ball.owner && ball.owner.teamId === 1) { activePlayer = ball.owner; globalPossession = 1; }
             else {
                 if (dEng < 30) globalPossession = 1; else if (dFla < 30) globalPossession = 2;

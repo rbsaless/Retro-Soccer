@@ -188,7 +188,7 @@ function drawScreenHUD() {
     ctx.fillRect(bx - 2, by - 2, 4, 4);
 
     // Rodapé de controles da partida (teclas reais do jogo).
-    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho',
+    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho · T área técnica · ESC pausa',
         canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
 
     const p1 = closestToBall[1], p2 = closestToBall[2];

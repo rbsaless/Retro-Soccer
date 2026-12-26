@@ -6,6 +6,7 @@ let wcTournament = null;
 let brTournament = null;
 let activeChampionship = null; 
 let tournamentPendingCallback = null;
+let tournamentCoachMode = false; // modo treinador nos campeonatos
 const speedControlsEl = document.getElementById('speed-controls');
 
 document.getElementById('btn-championships').addEventListener('click', () => {
@@ -32,11 +33,19 @@ document.getElementById('btn-wc-mode-back').addEventListener('click', () => {
 });
 
 document.getElementById('btn-wc-play').addEventListener('click', () => {
+    tournamentCoachMode = false;
+    document.getElementById('wc-mode-selection').style.display = 'none';
+    pendingModeForDiff = 'WC';
+    document.getElementById('difficulty-selection').style.display = 'flex';
+});
+document.getElementById('btn-wc-coach').addEventListener('click', () => {
+    tournamentCoachMode = true;
     document.getElementById('wc-mode-selection').style.display = 'none';
     pendingModeForDiff = 'WC';
     document.getElementById('difficulty-selection').style.display = 'flex';
 });
 document.getElementById('btn-wc-watch').addEventListener('click', () => {
+    tournamentCoachMode = false;
     document.getElementById('wc-mode-selection').style.display = 'none';
     initWorldCup(null);
     playWorldCupMusic();
@@ -54,11 +63,19 @@ document.getElementById('btn-br-mode-back').addEventListener('click', () => {
 });
 
 document.getElementById('btn-br-play').addEventListener('click', () => {
+    tournamentCoachMode = false;
+    document.getElementById('br-mode-selection').style.display = 'none';
+    pendingModeForDiff = 'BR';
+    document.getElementById('difficulty-selection').style.display = 'flex';
+});
+document.getElementById('btn-br-coach').addEventListener('click', () => {
+    tournamentCoachMode = true;
     document.getElementById('br-mode-selection').style.display = 'none';
     pendingModeForDiff = 'BR';
     document.getElementById('difficulty-selection').style.display = 'flex';
 });
 document.getElementById('btn-br-watch').addEventListener('click', () => {
+    tournamentCoachMode = false;
     document.getElementById('br-mode-selection').style.display = 'none';
     initBrasileirao(null);
     playBrasileiraoMusic();
@@ -302,7 +319,7 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
     // o jogo travava no verde de fundo do canvas (o gameLoop nunca começava).
     myTeamId = homeId;
     oppTeamId = awayId;
-    gameMode = cvcMode ? 'CVC' : 'PVC';
+    gameMode = cvcMode === 'COACH' ? 'COACH' : (cvcMode ? 'CVC' : 'PVC');
     scoreMyTeam = 0; scoreOppTeam = 0;
     currentHalf = 1;
     matchTimer = HALF_DURATION;
@@ -311,13 +328,15 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
     stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0 };
     tournamentPendingCallback = onComplete;
 
-    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay'].forEach(id => {
+    ['main-menu', 'mode-selection', 'team-selection', 'championship-list', 'wc-mode-selection', 'wc-group-draw', 'br-mode-selection', 'tournament-hub', 'champion-screen', 'stats-screen', 'difficulty-selection', 'formation-selection', 'pause-overlay', 'technical-panel'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });
     matchStateBeforePause = null;
+    technicalAreaOpen = false;
+    hideTechnicalButton();
 
-    if (cvcMode) {
+    if (gameMode === 'CVC' || gameMode === 'COACH') {
         gameSpeed = 1;
         document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
         document.getElementById('btn-speed-1').classList.add('active');
@@ -332,7 +351,8 @@ function startVisualMatch(homeId, awayId, cvcMode, onComplete) {
 function watchFixture(f) {
     const playerIsHome = wcTournament.myTeamId === f.home;
     const playerIsAway = wcTournament.myTeamId === f.away;
-    const cvc = !(playerIsHome || playerIsAway);
+    const isMine = playerIsHome || playerIsAway;
+    const cvc = isMine ? (tournamentCoachMode ? 'COACH' : false) : true;
     const engineHomeId = playerIsAway ? f.away : f.home;
     const engineAwayId = playerIsAway ? f.home : f.away;
     startVisualMatch(engineHomeId, engineAwayId, cvc, (scoreA, scoreB) => {
@@ -424,6 +444,9 @@ function showTournamentHub() {
     });
     speedControlsEl.style.display = 'none';
     hidePauseButton();
+    hideTechnicalButton();
+    if (technicalPanelEl) technicalPanelEl.style.display = 'none';
+    technicalAreaOpen = false;
     document.getElementById('tournament-hub').style.display = 'flex';
     renderTournamentHub();
 }
@@ -600,7 +623,8 @@ function brSimulateAllRemainingInRound() {
 function brWatchFixture(f) {
     const playerIsHome = brTournament.myTeamId === f.home;
     const playerIsAway = brTournament.myTeamId === f.away;
-    const cvc = !(playerIsHome || playerIsAway);
+    const isMine = playerIsHome || playerIsAway;
+    const cvc = isMine ? (tournamentCoachMode ? 'COACH' : false) : true;
     const engineHomeId = playerIsAway ? f.away : f.home;
     const engineAwayId = playerIsAway ? f.home : f.away;
     startVisualMatch(engineHomeId, engineAwayId, cvc, (scoreA, scoreB) => {

@@ -302,8 +302,8 @@ function performManualSubstitution(fieldIndex, benchIndex) {
     const onField = allPlayers.filter(p => p.teamId === 1);
     const outPlayer = onField[fieldIndex];
     const bench = teamBenches[1];
-    if (!outPlayer || !bench || !bench[benchIndex]) return;
-    if (teamSubsUsed[1] >= MAX_SUBSTITUTIONS) return;
+    if (!outPlayer || !bench || !bench[benchIndex]) return false;
+    if (teamSubsUsed[1] >= MAX_SUBSTITUTIONS) return false;
 
     const incoming = bench[benchIndex];
     bench[benchIndex] = { name: outPlayer.pname, number: outPlayer.number, pos: outPlayer.pos, attrs: outPlayer.attrs, overall: outPlayer.overall };
@@ -316,6 +316,7 @@ function performManualSubstitution(fieldIndex, benchIndex) {
     teamSubsUsed[1]++;
     matchMessage = `SUBSTITUIÇÃO: ${incoming.name.toUpperCase()} ENTRA EM CAMPO!`;
     messageTimer = 130;
+    return true;
 }
 
 const btnPauseLineupEl = document.getElementById('btn-pause-lineup');

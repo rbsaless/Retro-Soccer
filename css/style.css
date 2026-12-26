@@ -941,3 +941,63 @@ canvas {
   /* PULAR sai de cima do título do trailer: vai para o canto inferior. */
   .skip-trailer-btn { top: auto; bottom: 12px; right: 12px; }
 }
+
+
+/* --- PAINÉIS LATERAIS: pausa (jogo parado) e área técnica (jogo continua) --- */
+.side-panel {
+    position: absolute; top: 0; bottom: 0; z-index: 205;
+    width: min(360px, 46%); max-width: 360px;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 16px 14px; color: #fff; text-align: left;
+    background: linear-gradient(180deg, rgba(5,14,8,0.96), rgba(0,0,0,0.94));
+    box-shadow: 0 0 34px rgba(0,0,0,0.75);
+    overflow: hidden;
+}
+.pause-panel { left: 0; border-right: 3px solid #FFEA00; justify-content: center; }
+.technical-panel { right: 0; border-left: 3px solid #2ecc71; }
+.side-panel-title { color: #FFEA00; font-size: 17px; line-height: 1.35; text-shadow: 3px 3px 0 #DD0000; }
+.side-panel-note { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px; color: #c9b6ff; letter-spacing: 0.4px; }
+.side-panel-buttons { align-items: stretch; }
+.side-panel-buttons .menu-btn { justify-content: center; font-size: 10px; padding: 12px 10px; }
+#btn-technical {
+    position: absolute; top: 52px; right: 12px; z-index: 90;
+    font-family: 'Press Start 2P', monospace; font-size: 8px; color: #07130a;
+    background: #2ecc71; border: 2px solid #fff; padding: 8px 10px; cursor: pointer;
+    box-shadow: 2px 2px 0 #000; line-height: 1;
+}
+#btn-technical:hover { background: #FFEA00; }
+.technical-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.technical-team { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 18px; color: #fff; }
+.technical-close {
+    font-family: 'Press Start 2P', monospace; font-size: 13px; color: #fff;
+    background: rgba(255,255,255,0.12); border: 2px solid #fff; padding: 7px 10px; cursor: pointer;
+}
+.technical-section-title, .technical-list-head, .technical-pending-title {
+    font-size: 8px; color: #FFEA00; letter-spacing: 0.6px; margin-top: 2px;
+}
+.technical-formations { display: flex; flex-wrap: wrap; gap: 6px; }
+.technical-form-btn {
+    font-family: 'Press Start 2P', monospace; font-size: 8px; color: #fff; cursor: pointer;
+    background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.45); padding: 8px 7px;
+}
+.technical-form-btn.active { background: #FFEA00; color: #111; border-color: #fff; }
+.technical-pending { display: flex; flex-direction: column; gap: 5px; }
+.technical-pending-line {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px; text-align: left;
+    color: #07130a; background: #FFEA00; border: 0; padding: 5px 8px; cursor: pointer;
+}
+.technical-pending-line.static { cursor: default; }
+.technical-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 3px; }
+.technical-row {
+    display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 8px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16);
+}
+.technical-row.pending { outline: 2px solid #FFEA00; }
+.technical-wide-btn { font-size: 9px; padding: 11px; }
+.technical-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+.technical-actions .menu-btn { justify-content: center; font-size: 7px; padding: 11px 4px; }
+@media (max-height: 640px) {
+    .side-panel { padding: 10px; gap: 7px; }
+    .side-panel-title { font-size: 13px; }
+    .technical-row { min-height: 29px; }
+}
