@@ -294,7 +294,7 @@ class Player {
         }
         if (ball.owner === this) moveSpeed *= 0.85;
 
-        const humanControlled = this.isActive && this.teamId === 1 && gameMode === 'PVC' && (this.role !== 'GK' || ball.owner === this);
+        const humanControlled = this.isActive && this.teamId === 1 && isHumanPlaying() && (this.role !== 'GK' || ball.owner === this);
 
         if (humanControlled) {
             isSprinting = keys.e;
@@ -779,7 +779,7 @@ class Player {
         ctx.beginPath(); ctx.ellipse(x, y + 17 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
 
         const showBlueRing = (this === activePlayer) && !isGoalScored;
-        const showRedRing = !isGoalScored && !showBlueRing && this === closestToBall[2] && gameMode === 'PVC';
+        const showRedRing = !isGoalScored && !showBlueRing && this === closestToBall[2] && isHumanPlaying();
         if (showBlueRing || showRedRing) {
             let ringColor = showBlueRing ? '#3d6bff' : '#ff3b3b';
             if (showBlueRing && this.isChargingShoot) ringColor = (Math.floor(Date.now() / 40) % 2 === 0) ? '#FFFFFF' : '#FF2222';

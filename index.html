@@ -26,7 +26,7 @@
                     <button id="btn-menu-trailer" class="menu-btn menu-btn-alt">🎬 VER TRAILER</button>
                     <button id="btn-about" class="menu-btn menu-btn-alt">SOBRE O JOGO</button>
                 </div>
-                <div class="menu-footer menu-footer-v2">SETAS mover · S passe · D chute (segure p/ força) · E correr · A lançamento/carrinho · ESC pausa</div>
+                <div class="menu-footer menu-footer-v2">SETAS mover · S passe · D chute (segure p/ força) · E correr · A lançamento/carrinho · ESC pausa · T área técnica</div>
             </section>
             <aside class="menu-showcase" aria-label="Jogador em destaque">
                 <div class="menu-showcase-kicker">★ EM DESTAQUE ★</div>
@@ -53,7 +53,8 @@
             <div><b>D</b><span>chute — segure para carregar a força</span></div>
             <div><b>E</b><span>correr</span></div>
             <div><b>A</b><span>lançamento (com a bola) / carrinho (sem a bola)</span></div>
-            <div><b>ESC ou P</b><span>pausar · escalação e substituições na pausa</span></div>
+            <div><b>ESC ou P</b><span>pausar o jogo de verdade</span></div>
+            <div><b>T</b><span>área técnica — o jogo continua; substituições e esquema valem ao fechar</span></div>
             <div><b>Ç / L</b><span>trocar a música do menu</span></div>
             <p>A dificuldade muda a <b>inteligência</b> da CPU — reação, marcação, escolhas de passe/chute e posicionamento — e não só a velocidade.</p>
         </div>
@@ -65,6 +66,7 @@
         <h2 class="menu-title" style="font-size: 22px;">ESCOLHA O MODO</h2>
         <div class="menu-buttons">
             <button id="btn-mode-pvc" class="menu-btn">1 JOGADOR <span style="opacity:.7">(VS CPU)</span></button>
+            <button id="btn-mode-coach" class="menu-btn">MODO TREINADOR <span style="opacity:.7">(ASSISTIR E COMANDAR)</span></button>
             <button id="btn-mode-cvc" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(ASSISTIR)</span></button>
             <button id="btn-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
         </div>
@@ -158,6 +160,7 @@
         <h2 class="menu-title" style="font-size: 22px;">COPA DO MUNDO<br><span class="subtitle">32 SELEÇÕES · 8 GRUPOS</span></h2>
         <div class="menu-buttons">
             <button id="btn-wc-play" class="menu-btn">JOGAR <span style="opacity:.7">(ESCOLHER SELEÇÃO)</span></button>
+            <button id="btn-wc-coach" class="menu-btn menu-btn-alt">MODO TREINADOR <span style="opacity:.7">(ESCOLHER SELEÇÃO)</span></button>
             <button id="btn-wc-watch" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(SÓ ASSISTIR)</span></button>
             <button id="btn-wc-groups" class="menu-btn menu-btn-alt">DEFINIR GRUPOS <span style="opacity:.7" id="wc-groups-status">(ALEATÓRIO)</span></button>
             <button id="btn-wc-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
@@ -187,6 +190,7 @@
         <h2 class="menu-title" style="font-size: 22px;">BRASILEIRÃO 2026<br><span class="subtitle">20 TIMES · PONTOS CORRIDOS</span></h2>
         <div class="menu-buttons">
             <button id="btn-br-play" class="menu-btn">JOGAR <span style="opacity:.7">(ESCOLHER TIME)</span></button>
+            <button id="btn-br-coach" class="menu-btn menu-btn-alt">MODO TREINADOR <span style="opacity:.7">(ESCOLHER TIME)</span></button>
             <button id="btn-br-watch" class="menu-btn menu-btn-alt">CPU vs CPU <span style="opacity:.7">(SÓ ASSISTIR)</span></button>
             <button id="btn-br-mode-back" class="menu-btn menu-btn-alt">VOLTAR</button>
         </div>
@@ -262,18 +266,42 @@
         <button class="speed-btn" id="btn-speed-9" data-speed="9">9x</button>
     </div>
 
-    <!-- Botão de Pausa (durante a partida) -->
-    <button id="btn-pause" style="display: none;" title="Pausar (ESC)">II</button>
+    <!-- Botões durante a partida: pausa (para o jogo) e área técnica (jogo continua) -->
+    <button id="btn-pause" style="display: none;" title="Pausar (ESC ou P)">II</button>
+    <button id="btn-technical" style="display: none;" title="Área técnica (T) — o jogo continua">ÁREA TÉCNICA · T</button>
 
-    <!-- Overlay de Pausa -->
-    <div id="pause-overlay" class="overlay" style="display: none; z-index: 200;">
-        <h2 class="menu-title" style="font-size: 30px;">JOGO PAUSADO</h2>
-        <div class="menu-buttons">
+    <!-- Pausa: painel lateral, jogo parado de verdade -->
+    <div id="pause-overlay" class="side-panel pause-panel" style="display: none;">
+        <h2 class="side-panel-title">JOGO PAUSADO</h2>
+        <div class="side-panel-note">O jogo está parado.</div>
+        <div class="menu-buttons side-panel-buttons">
             <button id="btn-resume" class="menu-btn">VOLTAR AO JOGO</button>
+            <button id="btn-pause-technical" class="menu-btn menu-btn-alt" style="display:none;">ÁREA TÉCNICA (JOGO CONTINUA)</button>
             <button id="btn-pause-lineup" class="menu-btn menu-btn-alt" style="display:none;">ESCALAÇÃO</button>
             <button id="btn-pause-exit" class="menu-btn menu-btn-alt">SAIR PARA O MENU INICIAL</button>
         </div>
     </div>
+
+    <!-- Área Técnica: painel lateral, jogo continua acontecendo -->
+    <aside id="technical-panel" class="side-panel technical-panel" style="display: none;" aria-label="Área técnica">
+        <div class="technical-head">
+            <div>
+                <h2 class="side-panel-title">ÁREA TÉCNICA</h2>
+                <div id="technical-team" class="technical-team"></div>
+                <div id="technical-status" class="side-panel-note"></div>
+            </div>
+            <button id="btn-technical-close" class="technical-close" title="Fechar e aplicar (T)">✕</button>
+        </div>
+        <div class="technical-section-title">ESQUEMA</div>
+        <div id="technical-formations" class="technical-formations"></div>
+        <div id="technical-pending" class="technical-pending"></div>
+        <div id="technical-list" class="technical-list"></div>
+        <div class="technical-actions">
+            <button id="btn-technical-apply" class="menu-btn">FECHAR E APLICAR</button>
+            <button id="btn-technical-discard" class="menu-btn menu-btn-alt">DESCARTAR</button>
+            <button id="btn-technical-pause" class="menu-btn menu-btn-alt">PAUSAR</button>
+        </div>
+    </aside>
 
     <!-- Escalação: escolha de titulares (início de jogo) e substituições (durante a partida) -->
     <div id="lineup-screen" class="overlay" style="display: none; z-index: 170;">
@@ -298,6 +326,7 @@
 <script src="js/audio-manager.js"></script>
 <script src="js/match.js"></script>
 <script src="js/lineup.js"></script>
+<script src="js/technical-area.js"></script>
 <script src="js/rl-weights.js"></script>
 <script src="js/rl-brain.js"></script>
 <script src="js/player.js"></script>
